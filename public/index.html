@@ -1,0 +1,2836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnimaVerse Scraper & Reader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #131221; --panel: #1d1b32; --panel-2: #282545; --line: #37335c; --reader-bg: #090812;
+  --text: #eeebfa; --muted: #9d99c4; --accent: #f2c14e; --accent-ink: #2a2100; --w: 820px;
+  --page-gap: 0px;
+  --display: "Bricolage Grotesque", system-ui, sans-serif;
+  --body: "DM Sans", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+/* Clean, subtle scrollbars that match AnimaVerse's purple/gold theme */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #514b78 transparent;
+  scrollbar-gutter: auto;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #514b78;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+  transition: background-color .18s ease;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #8276b5;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:active {
+  background: var(--accent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+/* Keep the reader and floating lists visually quiet until scrolling is needed */
+.rail::-webkit-scrollbar,
+.chart-list::-webkit-scrollbar,
+.tag-list::-webkit-scrollbar {
+  height: 7px;
+  width: 7px;
+}
+.rail::-webkit-scrollbar-thumb,
+.chart-list::-webkit-scrollbar-thumb,
+.tag-list::-webkit-scrollbar-thumb {
+  background: #413b63;
+  border-width: 2px;
+}
+.rail::-webkit-scrollbar-thumb:hover,
+.chart-list::-webkit-scrollbar-thumb:hover,
+.tag-list::-webkit-scrollbar-thumb:hover {
+  background: #8276b5;
+  border-width: 1px;
+}
+body { background: var(--bg); color: var(--text); font: 400 16px/1.6 var(--body); min-height: 100vh; }
+body[data-view="reader"] { background: var(--reader-bg); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Every view is a direct child of <main> (or the reader), and only the active one is shown.
+   Keep views as siblings: a view nested inside another one disappears with its parent. */
+.view { display: none; }
+body[data-view="home"] #home-view,
+body[data-view="mangabaka"] #mangabaka-view,
+body[data-view="mbdetail"] #mbdetail-view,
+body[data-view="results"] #results-view,
+body[data-view="series"] #series-view,
+body[data-view="library"] #library-view,
+body[data-view="reader"] #reader-view,
+body[data-view="account"] #account-view { display: block; }
+body[data-view="reader"] .top, body[data-view="reader"] main { display: none; }
+
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+
+/* Top Nav */
+.top { position: sticky; top: 0; z-index: 20; background: rgba(19,18,33,.94); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 68px; }
+.brand { font: 800 1.5rem var(--display); color: var(--accent); background: none; border: 0; letter-spacing: -.02em; }
+.nav-tabs { display: flex; gap: 6px; }
+.nav-btn { background: none; border: 0; font-weight: 700; color: var(--muted); padding: 8px 16px; border-radius: 999px; transition: .2s; white-space: nowrap; }
+.nav-btn.active, .nav-btn:hover { color: var(--text); background: var(--panel-2); }
+.account-status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .85rem; }
+.account-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; display: inline-block; }
+.account-dot.online { background: var(--accent); }
+.account-panel { max-width: 620px; margin: 40px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 28px; }
+.account-panel h1 { font: 800 2rem var(--display); margin-bottom: 8px; }
+.account-panel p { color: var(--muted); margin-bottom: 20px; }
+.account-code { width: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; letter-spacing: .12em; text-transform: uppercase; }
+.account-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.account-message { min-height: 24px; margin-top: 14px; color: var(--muted); }
+.account-message.error { color: #ff7b7b; }
+.account-message.success { color: var(--accent); }
+
+.search { flex: 1; max-width: 460px; display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 4px 4px 16px; }
+.search:focus-within { border-color: var(--accent); }
+.search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 6px 0; }
+.search select { background: var(--panel-2); border: 0; border-radius: 999px; padding: 6px 10px; margin: 0 4px; color: var(--muted); font-size: 0.85rem; }
+
+.btn { border: 0; border-radius: 999px; padding: 10px 20px; background: var(--accent); color: var(--accent-ink); font-weight: 700; transition: filter .2s; }
+.btn:hover { filter: brightness(1.1); }
+.btn.ghost { background: var(--panel); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+.btn.ghost:hover { border-color: var(--accent); }
+.btn.sm { padding: 6px 14px; font-size: .88rem; }
+.btn.icon { padding: 6px 10px; border-radius: 8px; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* main also has .wrap, which would otherwise wipe out this vertical spacing on every view */
+main.wrap { padding-top: 32px; padding-bottom: 75px; }
+.muted { color: var(--muted); }
+.err { color: #ff7b7b; }
+
+/* Hero Carousel */
+.hero-carousel { position: relative; width: 100%; height: 360px; border-radius: 20px; overflow: hidden; isolation: isolate; clip-path: inset(0 round 20px); margin-bottom: 40px; background: var(--panel); border: 1px solid var(--line); }
+.carousel-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 0.8s ease-in-out; display: flex; align-items: center; padding: 40px 72px; gap: 32px; z-index: 1; pointer-events: none; }
+.carousel-slide.active { opacity: 1; z-index: 2; pointer-events: auto; }
+.carousel-bg { position: absolute; inset: -30px; background-size: cover; background-position: center 20%; filter: blur(25px) brightness(0.35); z-index: -1; }
+.carousel-cover { width: 180px; height: 260px; object-fit: cover; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); flex: none; position: relative; z-index: 2; }
+.hero-info { flex: 1; min-width: 0; position: relative; z-index: 2; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+.hero-badge { display: inline-block; padding: 4px 12px; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 0.75rem; border-radius: 999px; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+.hero-title { font: 800 2.5rem/1.2 var(--display); margin-bottom: 16px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.carousel-indicators { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 10; }
+.indicator { border: 0; padding: 0; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.3); cursor: pointer; transition: 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
+.indicator:hover { background: rgba(255,255,255,0.8); }
+.indicator.active { background: var(--accent); width: 24px; border-radius: 4px; }
+
+.car-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 10; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: rgba(9,8,18,.6); color: #fff; font-size: 1.6rem; line-height: 1; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(6px); opacity: 0; transition: opacity .2s, background .2s; }
+.hero-carousel:hover .car-arrow, .car-arrow:focus-visible { opacity: 1; }
+.car-arrow:hover { background: var(--accent); color: var(--accent-ink); }
+.car-arrow.prev { left: 14px; } .car-arrow.next { right: 14px; }
+.s-desc.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Sections & Rails */
+.section { margin-top: 40px; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.sec-head h2 { font: 700 1.4rem var(--display); }
+
+.rail { display: grid; grid-auto-flow: column; grid-auto-columns: 180px; gap: 16px; overflow-x: auto; padding-bottom: 12px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 20px; }
+
+/* Poster Card */
+.poster { position: relative; width: 100%; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); transition: transform .2s ease, border-color .2s ease; cursor: pointer; }
+.poster:hover { transform: translateY(-4px); border-color: var(--accent); }
+.poster img { width: 100%; height: 100%; object-fit: cover; }
+.poster .shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.2) 60%, transparent 100%); }
+.poster .name { position: absolute; bottom: 34px; left: 10px; right: 10px; font: 700 .88rem/1.2 var(--display); text-shadow: 0 2px 4px rgba(0,0,0,0.9); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.poster .fav-btn { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.65); border: 0; border-radius: 50%; width: 32px; height: 32px; color: #fff; z-index: 10; font-size: 1rem; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+.poster .fav-btn.active { color: var(--accent); }
+.poster .remove-btn { font-size: .85rem; opacity: 0; transition: opacity .15s, background .15s; }
+.poster:hover .remove-btn, .poster .remove-btn:focus-visible { opacity: 1; }
+.poster .remove-btn:hover { background: #c0392b; }
+@media (hover: none) { .poster .remove-btn { opacity: 1; } }
+
+.src-tag { position: absolute; left: 10px; bottom: 10px; z-index: 2; max-width: calc(100% - 20px); padding: 2px 9px; border-radius: 999px; background: rgba(0,0,0,.65); border: 1px solid var(--line); color: var(--muted); font-size: .68rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; backdrop-filter: blur(4px); }
+.s-sources { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.s-sources-label { color: var(--muted); font-size: .85rem; }
+.src-chip { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: .82rem; }
+.src-chip:hover { border-color: var(--accent); }
+.src-chip.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; cursor: default; }
+.src-chip.checking { opacity: .5; cursor: progress; animation: pulse 1s ease-in-out infinite; }
+.src-chip.found { border-color: var(--accent); }
+.src-chip.missing { opacity: .65; border-style: dashed; color: var(--muted); }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .src-chip.checking { animation: none; } }
+
+/* Rank badges: gold / silver / bronze, then neutral */
+.rank { position: absolute; top: 8px; left: 8px; z-index: 10; min-width: 32px; height: 32px; padding: 0 9px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font: 800 .9rem var(--display); background: rgba(0,0,0,.72); color: #fff; backdrop-filter: blur(4px); }
+.rank.r1, .hero-badge.rank-1 { background: linear-gradient(135deg,#fff3b0,#f2c14e 50%,#b8860b); color: #2a2100; }
+.rank.r2, .hero-badge.rank-2 { background: linear-gradient(135deg,#ffffff,#cfd4de 50%,#8e95a3); color: #1b1e26; }
+.rank.r3, .hero-badge.rank-3 { background: linear-gradient(135deg,#f0b27a,#cd7f32 50%,#7a4a1c); color: #2b1600; }
+.rank.r1 { box-shadow: 0 0 14px rgba(242,193,78,.6); }
+.rank.r2 { box-shadow: 0 0 12px rgba(207,212,222,.45); }
+.rank.r3 { box-shadow: 0 0 12px rgba(205,127,50,.45); }
+.poster.top1 { border-color: #f2c14e; }
+.poster.top2 { border-color: #cfd4de; }
+.poster.top3 { border-color: #cd7f32; }
+.hero-badge.rank-4, .hero-badge.rank-5 { background: var(--panel-2); color: var(--text); }
+
+/* Series Page (shared with the MangaBaka detail page) */
+.s-header { display: flex; gap: 32px; margin-top: 20px; flex-wrap: wrap; }
+.s-cover { width: 220px; flex: none; align-self: flex-start; aspect-ratio: 2/3; border-radius: 14px; object-fit: cover; border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0,0,0,0.4); background: var(--panel); }
+.s-meta { flex: 1; min-width: 280px; }
+.s-title { font: 800 clamp(1.8rem, 4vw, 2.6rem)/1.1 var(--display); margin-bottom: 12px; }
+.s-desc { margin-top: 16px; color: var(--muted); max-width: 70ch; white-space: pre-line; font-size: 0.95rem; }
+
+.ch-controls { display: flex; gap: 12px; margin: 32px 0 16px; align-items: center; flex-wrap: wrap; }
+.ch-controls input { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; flex: 1; max-width: 320px; }
+.chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ch { display: flex; justify-content: space-between; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; cursor: pointer; transition: border-color .15s; }
+.ch:hover { border-color: var(--accent); }
+.ch.read { opacity: 0.55; }
+.ch .check { color: var(--accent); font-size: 0.85rem; font-weight: bold; }
+.ch.external { border-style: dashed; }
+.ch .ext-tag { color: var(--muted); font-size: .8rem; font-weight: 700; white-space: nowrap; margin-left: 10px; }
+.ch.external:hover .ext-tag { color: var(--accent); }
+
+/* MangaBaka explorer */
+.mb-intro { color: var(--muted); max-width: 70ch; margin-top: 6px; }
+.mb-search { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+.mb-search input { flex: 1; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px; }
+.mb-search input:focus { border-color: var(--accent); outline: 0; }
+.mb-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; align-items: center; }
+.mb-filters select { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: .9rem; max-width: 100%; }
+.mb-block { margin-top: 16px; }
+.mb-block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.mb-block-head h3 { font: 700 1rem var(--display); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips.collapsed { max-height: 78px; overflow: hidden; }
+.chip { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: .85rem; transition: border-color .15s, background .15s; }
+.chip:hover { border-color: var(--accent); }
+.chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.chip.tag-on { background: var(--panel-2); border-color: var(--accent); }
+.chip.static { cursor: default; }
+.tag-box { position: relative; max-width: 560px; }
+.tag-box input { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: .92rem; }
+.tag-box input:focus { border-color: var(--accent); outline: 0; }
+.tag-panel { position: absolute; z-index: 25; left: 0; right: 0; top: calc(100% + 6px); background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 36px rgba(0,0,0,.5); overflow: hidden; }
+.tag-panel-head { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: .82rem; color: var(--muted); flex-wrap: wrap; min-height: 38px; }
+.tag-panel-head button { background: none; border: 0; color: var(--accent); font-weight: 700; padding: 2px 4px; }
+.tag-list { max-height: 360px; overflow-y: auto; overscroll-behavior: contain; }
+.tag-empty { padding: 14px 12px; color: var(--muted); font-size: .88rem; }
+.tag-row { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 4px; }
+.tag-row.active, .tag-row:hover { background: var(--panel); }
+.tag-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; background: none; border: 0; padding: 6px 8px; }
+.tag-name { font-size: .92rem; }
+.tag-name mark { background: none; color: var(--accent); font-weight: 700; }
+.tag-path { font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tag-count { font-size: .74rem; color: var(--muted); white-space: nowrap; }
+.tag-act { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; width: 30px; height: 30px; font-weight: 800; flex: none; line-height: 1; }
+.tag-act.inc:hover, .tag-act.inc.on { border-color: #4ade80; color: #4ade80; }
+.tag-act.exc:hover, .tag-act.exc.on { border-color: #ff7b7b; color: #ff7b7b; }
+.tag-act.on { background: var(--panel); }
+.tag-act.open { color: var(--accent); }
+.tag-panel-foot { padding: 6px 12px; border-top: 1px solid var(--line); font-size: .72rem; color: var(--muted); }
+.chip.tag-inc { border-color: #4ade80; background: rgba(74,222,128,.12); }
+.chip.tag-exc { border-color: #ff7b7b; background: rgba(255,123,123,.12); }
+
+/* MangaBaka home: Trending feature + chart panel */
+.see-all { background: none; border: 0; color: var(--accent); font-weight: 700; font-size: .92rem; padding: 4px 2px; white-space: nowrap; }
+.see-all:hover { text-decoration: underline; }
+.sec-head .ttl { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.sec-head .ttl small { color: var(--muted); font-size: .85rem; font-weight: 500; }
+.feat-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: stretch; }
+.feat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-content: start; }
+/* The side column takes the grid's height; the panel fills it and its list scrolls inside */
+.chart-side { position: relative; min-height: 420px; }
+.chart-panel { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+.chart-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; margin-bottom: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; flex: none; }
+.chart-tab { border: 0; background: none; border-radius: 7px; padding: 6px 4px; font-size: .8rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.chart-tab:hover { color: var(--text); }
+.chart-tab.on { background: var(--accent); color: var(--accent-ink); }
+.lib-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0 24px; }
+.lib-tabs { display: flex; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
+.lib-tabs button { border: 0; background: none; border-radius: 999px; padding: 7px 16px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.lib-tabs button:hover { color: var(--text); }
+.lib-tabs button.on { background: var(--accent); color: var(--accent-ink); }
+.lib-n { font-size: .75rem; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.08); }
+.lib-tabs button.on .lib-n { background: rgba(0,0,0,.15); }
+.lib-search { flex: 1 1 220px; max-width: 320px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; color: var(--text); }
+#lib-clear { margin-left: auto; }
+.grid > .lib-empty { grid-column: 1 / -1; color: var(--muted); padding: 40px 0; text-align: center; }
+.poster .when { position: absolute; top: 10px; left: 10px; z-index: 2; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,.65); color: var(--muted); font-size: .68rem; font-weight: 700; }
+.chart-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; margin: 0 -4px; padding: 0 4px; }
+.chart-row { display: flex; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 10px; cursor: pointer; }
+.chart-row + .chart-row { margin-top: 2px; }
+.chart-row:hover, .chart-row:focus-visible { background: var(--panel-2); }
+.chart-row .rn { width: 24px; flex: none; font: 800 .95rem var(--display); text-align: center; color: var(--muted); }
+.chart-row .rn.r1 { color: #f2c14e; } .chart-row .rn.r2 { color: #cfd4de; } .chart-row .rn.r3 { color: #cd7f32; }
+.chart-row img { width: 36px; height: 50px; object-fit: cover; border-radius: 6px; background: var(--panel-2); flex: none; }
+.chart-row .cb { min-width: 0; }
+.chart-row .ct { font-weight: 700; font-size: .85rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.chart-row .cm { font-size: .74rem; color: var(--muted); margin-top: 1px; }
+.chart-foot { display: flex; justify-content: center; padding-top: 8px; margin-top: 6px; border-top: 1px solid var(--line); flex: none; }
+
+/* Results / chart pages */
+.mb-res-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: 28px 0 16px; }
+.mb-res-head h2 { font: 800 1.6rem var(--display); }
+.mb-count { color: var(--muted); font-size: .92rem; }
+.pager { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 32px; }
+.pager button { min-width: 40px; height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-weight: 700; }
+.pager button:hover:not(:disabled) { border-color: var(--accent); }
+.pager button.cur { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.pager button:disabled { opacity: .4; cursor: not-allowed; }
+.pager .gap { color: var(--muted); padding: 0 4px; }
+.pager input { width: 64px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); text-align: center; }
+
+@media (max-width: 1000px) {
+  .feat-wrap { grid-template-columns: 1fr; }
+  .chart-side { min-height: 0; }
+  .chart-panel { position: static; }
+  .chart-list { max-height: 460px; }
+}
+@media (max-width: 700px) { .feat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.mbd-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.pill { padding: 3px 12px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: .8rem; font-weight: 700; }
+.pill.score { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.mbd-alt { color: var(--muted); font-size: .9rem; margin-bottom: 10px; max-width: 70ch; }
+.mbd-people { color: var(--muted); font-size: .92rem; margin: 10px 0; }
+.mbd-people b { color: var(--text); font-weight: 500; }
+.mbd-hint { color: var(--muted); font-size: .82rem; margin-top: 6px; }
+.link-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.link-list a { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 14px; font-size: .85rem; color: var(--text); text-decoration: none; }
+.link-list a:hover { border-color: var(--accent); }
+
+/* Reader View */
+.progress-bar { position: fixed; top: 0; left: 0; height: 3px; background: var(--accent); z-index: 100; width: 0%; transition: width 0.1s linear; }
+.bar { position: sticky; top: 0; z-index: 30; background: rgba(9,8,18,0.95); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; transition: transform .25s ease; will-change: transform; }
+.bar.hidden { transform: translateY(-100%); }
+.strip img { cursor: pointer; }
+.r-nav-group { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.r-select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 0.88rem; max-width: 240px; text-overflow: ellipsis; outline: 0; }
+.r-select:focus { border-color: var(--accent); }
+.r-controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+.strip { width: 100%; max-width: min(var(--w), calc(100vw - 24px)); margin: 0 auto; transition: max-width .2s ease; display: flex; flex-direction: column; gap: var(--page-gap); }
+.strip img { display: block; width: 100%; min-height: 200px; background: var(--panel); margin: 0 auto; }
+.strip.fit-height img { max-height: 92vh; width: auto; object-fit: contain; }
+
+.r-footer { text-align: center; padding: 48px 20px 96px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+
+.hotkey-hint { font-size: 0.75rem; color: var(--muted); text-align: center; margin-top: 4px; }
+
+/* Reader settings panel, page counter and paged (single / double) view */
+.r-panel { position: absolute; top: calc(100% + 8px); right: 12px; z-index: 40; width: min(430px, calc(100vw - 24px)); max-height: calc(100dvh - 100px); overflow-y: auto; overscroll-behavior: contain; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.58); font-size: .9rem; }
+.r-panel[hidden] { display: none !important; }
+.r-panel-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.r-panel-head h3 { font:800 1.2rem var(--display); letter-spacing:-.02em; }
+.r-panel-head p { color:var(--muted); font-size:.78rem; margin-top:2px; }
+.r-setting-section { display:flex; flex-direction:column; gap:10px; }
+.r-setting-section + .r-setting-section { padding-top:14px; border-top:1px solid var(--line); }
+.r-setting-section h4 { color:var(--accent); text-transform:uppercase; letter-spacing:.09em; font-size:.7rem; font-weight:800; }
+.r-panel label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.r-panel label > span { display:flex; flex-direction:column; gap:1px; min-width:0; }
+.r-panel label small { color:var(--muted); font-size:.74rem; font-weight:400; }
+.r-panel label.chk { justify-content: flex-start; cursor: pointer; padding:7px 0; }
+.r-panel label.chk input { accent-color:var(--accent); width:16px; height:16px; }
+.r-panel .row { display: flex; gap: 8px; }
+.r-panel .note { color: var(--muted); font-size: .76rem; line-height:1.45; }
+.r-panel .r-select { width: 170px; max-width: 55%; }
+.r-panel .width-setting { display: flex; flex-direction: column; gap: 9px; background:var(--panel-2); border:1px solid var(--line); padding:12px; border-radius:12px; }
+.r-panel .width-setting > label { display: flex; justify-content: space-between; }
+.r-panel input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.r-panel input[type="number"] { flex:1; width: 100px; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+.r-panel .width-number-row { align-items: center; }
+.r-panel .width-number-row button { white-space:nowrap; }
+@media (max-width: 520px) { .r-panel { right:6px; width:calc(100vw - 12px); padding:14px; max-height:calc(100dvh - 82px); } .r-panel .r-select { width:150px; } }
+
+.r-counter { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 20; padding: 4px 14px; border-radius: 999px; background: rgba(0,0,0,.65); border: 1px solid var(--line); font: 700 .8rem var(--body); color: var(--text); backdrop-filter: blur(6px); cursor: pointer; }
+
+.paged { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: var(--reader-bg); overflow: hidden; }
+.spread { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; }
+.spread.rtl { flex-direction: row-reverse; }
+.spread img { display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain; }
+.spread.two img { max-width: 50%; }
+.paged.fitw { overflow-y: auto; align-items: flex-start; }
+.paged.fitw .spread { height: auto; min-height: 100%; align-items: flex-start; }
+.paged.fitw .spread img { height: auto; width: 100%; max-width: 100%; }
+.paged.fitw .spread.two img { width: 50%; max-width: 50%; }
+
+body[data-view="reader"][data-rmode="single"],
+body[data-view="reader"][data-rmode="double"] { overflow: hidden; }
+body[data-rmode="single"] .r-footer, body[data-rmode="double"] .r-footer { display: none; }
+
+@media (max-width: 900px) {
+  .nav-btn { padding: 8px 10px; font-size: .9rem; }
+}
+@media (max-width: 768px) {
+  .top .wrap { gap: 10px; flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 10px; }
+  .nav-tabs { order: 3; width: 100%; overflow-x: auto; }
+  .search select { display: none; }
+  .account-status span#account-status-text { display: none; }
+
+  .hero-carousel { height: 420px; }
+  .carousel-slide { flex-direction: column; text-align: center; justify-content: center; gap: 20px; padding: 24px 52px; }
+  .carousel-cover { width: 140px; height: 200px; }
+  .hero-title { font-size: 1.8rem; }
+  .car-arrow { opacity: .85; width: 36px; height: 36px; }
+  .car-arrow.prev { left: 6px; } .car-arrow.next { right: 6px; }
+
+  .rail { grid-auto-columns: 140px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; }
+  .s-cover { width: 140px; margin: 0 auto; }
+  .s-header { text-align: center; justify-content: center; }
+  .s-sources, .mbd-pills, .mbd-people { justify-content: center; }
+  .r-controls .hide-mobile { display: none; }
+  .r-select { max-width: 140px; }
+}
+</style>
+</head>
+<body data-view="home">
+
+<div class="progress-bar" id="p-bar"></div>
+
+<header class="top">
+  <div class="wrap">
+    <button class="brand" onclick="switchTab('home')">AnimaVerse</button>
+    <div class="nav-tabs">
+      <button class="nav-btn active" id="tab-home" onclick="switchTab('home')">Home</button>
+      <button class="nav-btn" id="tab-mangabaka" onclick="switchTab('mangabaka')">MangaBaka</button>
+      <button class="nav-btn" id="tab-library" onclick="switchTab('library')">Saved Library</button>
+      <button class="nav-btn" id="tab-account" onclick="switchTab('account')">Account</button>
+    </div>
+    <div class="account-status" title="Account sync status">
+      <span class="account-dot" id="account-dot"></span>
+      <span id="account-status-text">Local</span>
+    </div>
+    <form class="search" onsubmit="handleSearch(event)">
+      <input type="text" id="q" placeholder="Search comic or title..." required>
+      <select id="src">
+        <option value="mangadex">MangaDex</option>
+        <option value="asurascans">Asura Scans</option>
+        <option value="webtoons">Webtoons</option>
+        <option value="weebcentral">WeebCentral</option>
+        <option value="mgeko">Mgeko</option>
+      </select>
+      <button class="btn sm" type="submit">Search</button>
+    </form>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- HOME VIEW -->
+  <div id="home-view" class="view">
+    <div id="featured-hero" class="hero-carousel" hidden></div>
+
+    <div class="section" id="continue-sec" hidden>
+      <div class="sec-head"><h2>Continue Reading</h2><button class="btn ghost sm" type="button" onclick="clearReadingHistory()">Clear all</button></div>
+      <div class="rail" id="continue-rail"></div>
+    </div>
+
+    <div class="section" id="home-favs-sec" hidden>
+      <div class="sec-head"><h2>From Your Library</h2></div>
+      <div class="rail" id="home-favs-rail"></div>
+    </div>
+
+    <div id="home-sections"></div>
+  </div>
+
+  <!-- MANGABAKA EXPLORER VIEW (a sibling of the other views, never nested in one) -->
+  <div id="mangabaka-view" class="view">
+    <h1 style="font:800 2rem var(--display)">MangaBaka</h1>
+    <p class="mb-intro">Browse the open MangaBaka catalogue by title, genre, tag, type and status. Open any series to see where it can be read.</p>
+
+    <form class="mb-search" onsubmit="mbSubmit(event)">
+      <input type="search" id="mb-q" placeholder="Search MangaBaka by title..." autocomplete="off">
+      <button class="btn" type="submit">Search</button>
+    </form>
+
+    <div class="mb-filters">
+      <select id="mb-type" aria-label="Type"></select>
+      <select id="mb-status" aria-label="Status"></select>
+      <select id="mb-score" aria-label="Minimum score"></select>
+      <select id="mb-sort" aria-label="Sort by"></select>
+      <button class="btn ghost sm" type="button" onclick="mbReset()">Reset filters</button>
+    </div>
+
+    <div class="mb-block">
+      <div class="mb-block-head">
+        <h3>Genres</h3>
+        <button class="btn ghost sm" type="button" id="mb-genre-toggle" onclick="mbToggleGenres()">Show all</button>
+      </div>
+      <div class="chips collapsed" id="mb-genres"><span class="muted">Loading genres...</span></div>
+    </div>
+
+    <div class="mb-block">
+      <div class="mb-block-head">
+        <h3>Tags</h3>
+        <button class="btn ghost sm" type="button" id="mb-tagmode" onclick="mbToggleTagMode()" hidden>Match: all tags</button>
+      </div>
+      <div class="tag-box">
+        <input type="text" id="mb-tag-input" placeholder="Search every tag, or click to browse categories..." autocomplete="off" aria-label="Find a tag" aria-controls="mb-tag-list" aria-expanded="false">
+        <div class="tag-panel" id="mb-tag-panel" hidden>
+          <div class="tag-panel-head" id="mb-tag-head"></div>
+          <div class="tag-list" id="mb-tag-list" role="listbox"></div>
+          <div class="tag-panel-foot">+ include · ⊘ exclude · › open category &nbsp;|&nbsp; ↑↓ move · Enter include · Shift+Enter exclude · → open · Esc close</div>
+        </div>
+      </div>
+      <div class="chips" id="mb-tags" style="margin-top:10px"></div>
+    </div>
+
+    <div id="mb-home"></div>
+
+    <div id="mb-results" hidden>
+      <div class="mb-res-head">
+        <div>
+          <button class="btn ghost sm" id="mb-back" onclick="mbReset()" style="margin-bottom:10px">← MangaBaka home</button>
+          <h2 id="mb-res-title">Results</h2>
+        </div>
+        <span class="mb-count" id="mb-count"></span>
+      </div>
+      <div class="grid" id="mb-grid"></div>
+      <nav class="pager" id="mb-pager" aria-label="Pages"></nav>
+    </div>
+  </div>
+
+  <!-- MANGABAKA DETAIL VIEW -->
+  <div id="mbdetail-view" class="view">
+    <button class="btn ghost sm" onclick="mbdBackClick()">← Back</button>
+
+    <div class="s-header">
+      <img id="mbd-cover" class="s-cover" src="" alt="" referrerpolicy="no-referrer">
+      <div class="s-meta">
+        <h1 id="mbd-title" class="s-title"></h1>
+        <div id="mbd-alt" class="mbd-alt"></div>
+        <div id="mbd-pills" class="mbd-pills"></div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <button id="mbd-fav" class="btn ghost sm" onclick="mbdToggleFav()">☆ Add to Library</button>
+          <a id="mbd-open" class="btn ghost sm" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:none">View on MangaBaka</a>
+        </div>
+        <div id="mbd-people" class="mbd-people"></div>
+
+        <div class="s-sources">
+          <span class="s-sources-label">Available on</span>
+          <div id="mbd-sources" style="display:contents"></div>
+        </div>
+        <div id="mbd-source-hint" class="mbd-hint"></div>
+
+        <p id="mbd-desc" class="s-desc"></p>
+        <button id="mbd-desc-toggle" class="btn ghost sm" style="display:none;margin-top:8px">Read more</button>
+      </div>
+    </div>
+
+    <div class="section" id="mbd-genres-sec" hidden>
+      <div class="sec-head"><h2>Genres</h2></div>
+      <div class="chips" id="mbd-genres"></div>
+    </div>
+    <div class="section" id="mbd-tags-sec" hidden>
+      <div class="sec-head"><h2>Tags</h2></div>
+      <div class="chips" id="mbd-tags"></div>
+    </div>
+    <div class="section" id="mbd-links-sec" hidden>
+      <div class="sec-head"><h2>Links</h2></div>
+      <div class="link-list" id="mbd-links"></div>
+    </div>
+    <div class="section" id="mbd-similar-sec" hidden>
+      <div class="sec-head"><h2>Similar series</h2></div>
+      <div class="rail" id="mbd-similar"></div>
+    </div>
+  </div>
+
+  <!-- LIBRARY VIEW -->
+  <div id="library-view" class="view">
+    <h1 style="font:800 2rem var(--display)">Your Library</h1>
+
+    <div class="lib-bar">
+      <div class="lib-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="saved" onclick="setLibTab('saved')">Saved <span class="lib-n" id="lib-n-saved">0</span></button>
+        <button type="button" role="tab" data-tab="history" onclick="setLibTab('history')">History <span class="lib-n" id="lib-n-history">0</span></button>
+      </div>
+      <input type="search" id="lib-search" class="lib-search" placeholder="Filter by title..." oninput="renderLibrary()">
+      <button class="btn ghost sm" id="lib-clear" type="button" onclick="clearReadingHistory()" hidden>Clear history</button>
+    </div>
+
+    <div class="grid" id="library-grid"></div>
+  </div>
+
+  <!-- ACCOUNT VIEW -->
+  <div id="account-view" class="view">
+    <div class="account-panel">
+      <h1>Account Sync</h1>
+      <p>Create a code to save your bookmarks, reading history, and read chapters on the server. Enter the same code on another device to load them.</p>
+
+      <input id="account-code" class="account-code" maxlength="14" placeholder="XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false">
+      <div class="account-actions">
+        <button class="btn" onclick="createAccount()">Create New Code</button>
+        <button class="btn ghost" onclick="loginAccount()">Load Account</button>
+        <button id="account-logout" class="btn ghost" onclick="logoutAccount()" style="display:none">Use Local Data</button>
+      </div>
+      <div id="account-message" class="account-message"></div>
+      <p style="font-size:.85rem;margin-top:18px;margin-bottom:0">Keep your code private. Anyone who has the code can access that account's saved AnimaVerse data.</p>
+    </div>
+  </div>
+
+  <!-- RESULTS VIEW -->
+  <div id="results-view" class="view">
+    <h1 id="results-title" style="font:800 2rem var(--display)">Search Results</h1>
+    <div class="grid" id="results-grid" style="margin-top:20px;"></div>
+  </div>
+
+  <!-- SERIES VIEW -->
+  <div id="series-view" class="view">
+    <button class="btn ghost sm" onclick="seriesBackClick()">← Back</button>
+
+    <div class="s-header">
+      <img id="s-cover" class="s-cover" src="" alt="">
+      <div class="s-meta">
+        <h1 id="s-title" class="s-title"></h1>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <button id="fav-toggle" class="btn ghost sm" onclick="toggleFavorite()">★ Save to Library</button>
+          <button id="resume-btn" class="btn sm" style="display:none;" onclick="resumeLastChapter()">▶ Resume Reading</button>
+        </div>
+        <div class="s-sources">
+          <span class="s-sources-label">Available on</span>
+          <div id="s-sources-list" style="display:contents"></div>
+          <span class="s-sources-label" id="s-sources-hint" hidden>Checking other sources…</span>
+        </div>
+        <p id="s-desc" class="s-desc"></p>
+        <button id="desc-toggle" class="btn ghost sm" style="display:none;margin-top:8px">Read more</button>
+      </div>
+    </div>
+
+    <div class="ch-controls">
+      <h2 style="font:700 1.4rem var(--display)">Chapters</h2>
+      <input type="text" id="ch-search" placeholder="Filter chapter number..." oninput="filterChapters()">
+      <button class="btn ghost sm" onclick="toggleChapterSort()">Sort: <span id="sort-dir">Ascending</span></button>
+    </div>
+
+    <div class="chapters" id="ch-list"></div>
+  </div>
+</main>
+
+<!-- READER VIEW -->
+<div id="reader-view" class="view">
+  <div class="bar">
+    <button class="btn ghost sm" onclick="closeReader()" title="Close Reader (Esc)">✕ Close</button>
+
+    <div class="r-nav-group">
+      <button class="btn ghost icon sm" id="bar-prev-btn" onclick="navigateChapter(-1)" title="Previous Chapter (Shift + Left Arrow in paged modes)">‹</button>
+      <select id="bar-ch-picker" class="r-select" onchange="onSelectChapterPicker(event)"></select>
+      <button class="btn ghost icon sm" id="bar-next-btn" onclick="navigateChapter(1)" title="Next Chapter (Shift + Right Arrow in paged modes)">›</button>
+    </div>
+
+    <div class="r-controls">
+      <button class="btn ghost icon sm r-gear" onclick="toggleReaderPanel()" title="Reader settings">⚙</button>
+      <button class="btn ghost icon sm" onclick="toggleFullscreen()" title="Toggle Fullscreen (F)">⛶</button>
+    </div>
+
+    <div class="r-panel" id="r-panel" hidden>
+      <div class="r-panel-head">
+        <div><h3>Reader settings</h3><p>Make the page fit your reading style.</p></div>
+        <button class="btn ghost icon sm" type="button" onclick="toggleReaderPanel()" aria-label="Close reader settings" title="Close settings">✕</button>
+      </div>
+      <section class="r-setting-section">
+        <h4>Reading layout</h4>
+        <label><span>Page layout<small>How pages are displayed</small></span>
+          <select class="r-select rs-mode" id="rs-mode" onchange="setReaderMode(this.value)">
+            <option value="scroll">Vertical scroll</option><option value="single">Single page</option><option value="double">Double page</option>
+          </select>
+        </label>
+        <label><span>Reading direction<small>For right-to-left reading</small></span>
+          <button class="btn ghost sm rs-dir" type="button" onclick="toggleReaderDir()" title="Toggle left-to-right / right-to-left"></button>
+        </label>
+      </section>
+      <section class="r-setting-section">
+        <h4>Page sizing & spacing</h4>
+        <label><span>Page fit<small>For single and double page modes</small></span>
+          <select class="r-select" id="rs-pfit" onchange="setPagedFit(this.value)"><option value="screen">Fit screen</option><option value="width">Fit width</option></select>
+        </label>
+        <label><span>Scroll image sizing<small>How tall images are shown</small></span>
+          <select class="r-select" id="rs-sfit" onchange="setReaderFit(this.value)"><option value="strip">Full width</option><option value="fit-height">Fit height</option></select>
+        </label>
+        <label><span>Space between pages</span>
+          <select class="r-select" id="rs-gap" onchange="setReaderGap(this.value)"><option value="0px">No gap</option><option value="16px">16 px</option></select>
+        </label>
+        <div class="width-setting">
+          <label for="rs-width"><span>Scroll reader width<small>Adjust how wide pages appear</small></span><strong id="rs-width-value">820 px</strong></label>
+          <input id="rs-width" type="range" min="320" max="2400" step="20" value="820" oninput="setReaderWidth(this.value)" aria-label="Scroll reader width">
+          <div class="row width-number-row"><input id="rs-width-number" type="number" min="320" max="2400" step="20" value="820" oninput="setReaderWidth(this.value)" aria-label="Exact scroll reader width in pixels"><button class="btn ghost sm" type="button" onclick="setReaderWidth(2400)">Max</button><button class="btn ghost sm" type="button" onclick="setReaderWidth(820)">Reset</button></div>
+          <div class="note">320–2400 px. The page will still fit smaller screens.</div>
+        </div>
+      </section>
+      <section class="r-setting-section">
+        <h4>Controls & display</h4>
+        <label class="chk"><input type="checkbox" id="rs-tap" onchange="setTapZones(this.checked)"><span>Tap navigation zones<small>Tap screen edges to turn pages</small></span></label>
+        <label class="chk"><input type="checkbox" id="rs-cover" onchange="setCoverAlone(this.checked)"><span>Keep cover on its own<small>Only applies to double-page mode</small></span></label>
+        <label class="chk"><input type="checkbox" id="rs-counter" onchange="setCounterVisible(this.checked)"><span>Show page number<small>Display the floating page counter</small></span></label>
+        <div class="note">In paged mode, tap the sides to turn pages or swipe. In scroll mode, tap near the top or bottom to move through the chapter.</div>
+      </section>
+    </div>
+  </div>
+
+  <div class="strip" id="r-pages"></div>
+  <div class="paged" id="r-paged" hidden><div class="spread" id="r-spread"></div></div>
+  <div class="r-counter" id="r-counter" hidden onclick="jumpToPage()" title="Tap to jump to a page"></div>
+
+  <div class="r-footer">
+    <h3 style="font:700 1.3rem var(--display)">Finished Chapter</h3>
+    <div style="display:flex; gap:12px;">
+      <button class="btn ghost" id="prev-ch-btn" onclick="navigateChapter(-1)">← Previous Chapter</button>
+      <button class="btn" id="next-ch-btn" onclick="navigateChapter(1)">Next Chapter →</button>
+    </div>
+    <div class="hotkey-hint">← → Pages (Shift = chapter) | Space Next | M Mode | D Direction | G Go to page | F Fullscreen | Esc Close</div>
+  </div>
+</div>
+
+<script>
+/* ---------- Small helpers ---------- */
+const $ = (id) => document.getElementById(id);
+const enc = encodeURIComponent;
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
+const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
+
+/* ---------- LocalStorage State ---------- */
+const Storage = {
+  getFavs: () => JSON.parse(localStorage.getItem('av_favs') || '{}'),
+  setFav: (item) => {
+    const favs = Storage.getFavs();
+    favs[item.id] = { ...item, added: favs[item.id]?.added || Date.now() };
+    localStorage.setItem('av_favs', JSON.stringify(favs));
+    Account.queueSave();
+  },
+  removeFav: (id) => {
+    const favs = Storage.getFavs();
+    delete favs[id];
+    localStorage.setItem('av_favs', JSON.stringify(favs));
+    Account.queueSave();
+  },
+  getHistory: () => JSON.parse(localStorage.getItem('av_hist') || '{}'),
+  saveProgress: (seriesId, seriesTitle, chId, chTitle, cover, source) => {
+    const hist = Storage.getHistory();
+    hist[seriesId] = { seriesId, seriesTitle, chId, chTitle, cover, source, updated: Date.now() };
+    localStorage.setItem('av_hist', JSON.stringify(hist));
+
+    const read = JSON.parse(localStorage.getItem('av_read') || '{}');
+    read[chId] = true;
+    localStorage.setItem('av_read', JSON.stringify(read));
+    Account.queueSave();
+  },
+  isRead: (chId) => {
+    const read = JSON.parse(localStorage.getItem('av_read') || '{}');
+    return !!read[chId];
+  },
+  getRead: () => JSON.parse(localStorage.getItem('av_read') || '{}'),
+  removeHistory: (seriesId) => {
+    const hist = Storage.getHistory();
+    delete hist[seriesId];
+    localStorage.setItem('av_hist', JSON.stringify(hist));
+    Account.queueSave();
+  },
+  clearHistory: () => {
+    localStorage.removeItem('av_hist');
+    Account.queueSave();
+  },
+  exportData: () => ({
+    favs: Storage.getFavs(),
+    history: Storage.getHistory(),
+    read: Storage.getRead()
+  }),
+  importData: (data) => {
+    localStorage.setItem('av_favs', JSON.stringify(data?.favs && typeof data.favs === 'object' ? data.favs : {}));
+    localStorage.setItem('av_hist', JSON.stringify(data?.history && typeof data.history === 'object' ? data.history : {}));
+    localStorage.setItem('av_read', JSON.stringify(data?.read && typeof data.read === 'object' ? data.read : {}));
+  },
+  // Drops saved items that belong to a source that no longer exists (e.g. removed Comix / Comick)
+  pruneDeadSources: () => {
+    const alive = (item) => item && SRC_LABELS[item.source];
+    const favs = Storage.getFavs();
+    const hist = Storage.getHistory();
+    let changed = false;
+
+    Object.keys(favs).forEach((k) => { if (!alive(favs[k])) { delete favs[k]; changed = true; } });
+    Object.keys(hist).forEach((k) => { if (!alive(hist[k])) { delete hist[k]; changed = true; } });
+
+    if (changed) {
+      localStorage.setItem('av_favs', JSON.stringify(favs));
+      localStorage.setItem('av_hist', JSON.stringify(hist));
+      Account.queueSave();
+    }
+  }
+};
+
+/* ---------- Account Sync ---------- */
+const Account = {
+  code: localStorage.getItem('av_account_code') || '',
+  saveTimer: null,
+  saving: false,
+  pending: false,
+
+  setStatus(text, type = '') {
+    const label = $('account-status-text');
+    const dot = $('account-dot');
+    if (label) label.innerText = text;
+    if (dot) dot.classList.toggle('online', !!this.code);
+
+    const msg = $('account-message');
+    if (msg && type) {
+      msg.innerText = text;
+      msg.className = 'account-message ' + type;
+    }
+  },
+
+  setCode(code) {
+    this.code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    if (this.code) localStorage.setItem('av_account_code', this.code);
+    else localStorage.removeItem('av_account_code');
+
+    this.updateUI();
+  },
+
+  updateUI() {
+    const input = $('account-code');
+    const logout = $('account-logout');
+    const label = $('account-status-text');
+    const dot = $('account-dot');
+
+    if (input) input.value = this.code ? this.code.replace(/(.{4})(?=.)/g, '$1-') : '';
+    if (logout) logout.style.display = this.code ? 'inline-block' : 'none';
+    if (label) label.innerText = this.code ? 'Synced' : 'Local';
+    if (dot) dot.classList.toggle('online', !!this.code);
+  },
+
+  async create() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.pending = false;
+
+    const res = await fetch('/api/account/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+
+    const result = await res.json();
+    if (!res.ok || !result.ok) throw new Error(result.error || 'Could not create account');
+
+    Storage.importData(result.data);
+    this.setCode(result.code);
+    this.setMessage('New account created. Save this code somewhere safe: ' + result.code, 'success');
+
+    renderContinue();
+    renderLibrary();
+  },
+
+  async login(code) {
+    const cleanCode = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (cleanCode.length !== 12) throw new Error('Enter a 12-character account code.');
+
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.pending = false;
+
+    const formatted = cleanCode.replace(/(.{4})(?=.)/g, '$1-');
+
+    const res = await fetch('/api/account/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: formatted })
+    });
+
+    const result = await res.json();
+    if (!res.ok || !result.ok) throw new Error(result.error || 'Account not found');
+
+    Storage.importData(result.data);
+    Storage.pruneDeadSources();
+    this.setCode(result.code);
+
+    this.setMessage('Account loaded successfully.', 'success');
+    renderContinue();
+    renderLibrary();
+  },
+
+  async saveNow() {
+    if (!this.code) return;
+
+    if (this.saving) {
+      this.pending = true;
+      return;
+    }
+
+    this.saving = true;
+
+    const accountCode = this.code;
+    const data = Storage.exportData();
+
+    try {
+      const res = await fetch('/api/account/data', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: accountCode, data })
+      });
+
+      const result = await res.json();
+      if (!res.ok || !result.ok) throw new Error(result.error || 'Save failed');
+
+      if (this.code === accountCode) this.setStatus('Synced');
+    } catch (err) {
+      console.error('[Account Save]', err);
+      if (this.code === accountCode) this.setStatus('Sync failed');
+    } finally {
+      this.saving = false;
+
+      if (this.pending && this.code === accountCode) {
+        this.pending = false;
+        this.queueSave();
+      } else {
+        this.pending = false;
+      }
+    }
+  },
+
+  queueSave() {
+    if (!this.code) return;
+
+    clearTimeout(this.saveTimer);
+    const accountCode = this.code;
+
+    this.saveTimer = setTimeout(() => {
+      if (this.code !== accountCode) return;
+      this.saveNow();
+    }, 500);
+  },
+
+  setMessage(text, type = '') {
+    const msg = $('account-message');
+    if (!msg) return;
+
+    msg.innerText = text;
+    msg.className = 'account-message' + (type ? ' ' + type : '');
+    this.updateUI();
+  },
+
+  logout() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.pending = false;
+
+    Storage.importData({ favs: {}, history: {}, read: {} });
+    this.setCode('');
+    this.setMessage('Logged out. Local account data has been cleared.', '');
+
+    renderContinue();
+    renderLibrary();
+  }
+};
+
+function createAccount() { Account.create().catch(err => Account.setMessage(err.message, 'error')); }
+function loginAccount() {
+  const code = $('account-code')?.value || '';
+  Account.login(code).catch(err => Account.setMessage(err.message, 'error'));
+}
+function logoutAccount() { Account.logout(); }
+
+document.addEventListener('DOMContentLoaded', () => {
+  const input = $('account-code');
+  if (input) {
+    input.addEventListener('input', () => {
+      const raw = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+      input.value = raw.replace(/(.{4})(?=.)/g, '$1-');
+    });
+  }
+  Account.updateUI();
+});
+
+let currentSeries = null;
+let currentChapters = [];
+let currentChapterIndex = -1;
+let chapterSortAsc = true;
+
+/* ---------- Carousel ---------- */
+const CAROUSEL_MS = 6000;
+let carouselTimer = null, currentSlide = 0, carouselPaused = false;
+
+function buildCarousel(items, source) {
+  const hero = $('featured-hero');
+  hero.hidden = false;
+  hero.innerHTML = '';
+
+  items.forEach((item, i) => {
+    const cover = item.cover || '';
+    const slide = document.createElement('div');
+    slide.className = 'carousel-slide' + (i === 0 ? ' active' : '');
+    slide.innerHTML = `
+      <div class="carousel-bg"></div>
+      <img class="carousel-cover" alt="">
+      <div class="hero-info">
+        <span class="hero-badge rank-${i + 1}">#${i + 1} Spotlight</span>
+        <div class="hero-title"></div>
+        <button class="btn sm">Read Series</button>
+      </div>`;
+    if (cover) slide.querySelector('.carousel-bg').style.backgroundImage = `url("${cover}")`;
+    slide.querySelector('.carousel-cover').src = cover;
+    slide.querySelector('.hero-title').textContent = item.title || 'Unknown';
+    slide.querySelector('button').onclick = () => openSeries(item.id, item.title, cover, source);
+    hero.appendChild(slide);
+  });
+
+  hero.insertAdjacentHTML('beforeend',
+    '<button class="car-arrow prev" aria-label="Previous slide">‹</button>' +
+    '<button class="car-arrow next" aria-label="Next slide">›</button>' +
+    '<div class="carousel-indicators"></div>');
+
+  const dots = hero.querySelector('.carousel-indicators');
+  items.forEach((_, i) => {
+    const d = document.createElement('button');
+    d.className = 'indicator' + (i === 0 ? ' active' : '');
+    d.setAttribute('aria-label', 'Go to slide ' + (i + 1));
+    d.onclick = () => goToSlide(i);
+    dots.appendChild(d);
+  });
+
+  hero.querySelector('.prev').onclick = () => goToSlide(currentSlide - 1);
+  hero.querySelector('.next').onclick = () => goToSlide(currentSlide + 1);
+
+  hero.onmouseenter = () => pauseCarousel(true);
+  hero.onmouseleave = () => pauseCarousel(false);
+  hero.onfocusin = () => pauseCarousel(true);
+  hero.onfocusout = () => pauseCarousel(false);
+  let x0 = null;
+  hero.ontouchstart = (e) => { x0 = e.touches[0].clientX; };
+  hero.ontouchend = (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) > 50) goToSlide(currentSlide + (dx < 0 ? 1 : -1));
+  };
+
+  currentSlide = 0;
+  startCarousel();
+}
+
+function goToSlide(index) {
+  const slides = document.querySelectorAll('.carousel-slide');
+  if (!slides.length) return;
+  const dots = document.querySelectorAll('.indicator');
+  slides[currentSlide].classList.remove('active');
+  dots[currentSlide]?.classList.remove('active');
+  currentSlide = (index + slides.length) % slides.length;
+  slides[currentSlide].classList.add('active');
+  dots[currentSlide]?.classList.add('active');
+  startCarousel();
+}
+
+function startCarousel() {
+  clearTimeout(carouselTimer);
+  carouselTimer = setTimeout(() => {
+    if (!carouselPaused && !document.hidden && document.body.dataset.view === 'home') goToSlide(currentSlide + 1);
+    else startCarousel();
+  }, CAROUSEL_MS);
+}
+
+function pauseCarousel(paused) {
+  carouselPaused = paused;
+  if (paused) clearTimeout(carouselTimer);
+  else startCarousel();
+}
+
+window.addEventListener('keydown', (e) => {
+  if (document.body.dataset.view !== 'home') return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if (e.key === 'ArrowLeft') goToSlide(currentSlide - 1);
+  else if (e.key === 'ArrowRight') goToSlide(currentSlide + 1);
+});
+
+/* ---------- Navigation ---------- */
+// CSS (body[data-view]) decides which view is visible; this only sets the view and the active tab.
+const TAB_FOR_VIEW = { home: 'tab-home', mangabaka: 'tab-mangabaka', mbdetail: 'tab-mangabaka', library: 'tab-library', account: 'tab-account' };
+
+// Scroll position of every non-reader view, restored when you come back with "Back" or "Close"
+const ViewScroll = {};
+
+function restoreScrollSoon(y) {
+  let tries = 0;
+  const go = () => {
+    window.scrollTo(0, y);
+    if (Math.abs(window.scrollY - y) > 4 && tries++ < 20) setTimeout(go, 100); // content may still be loading
+  };
+  requestAnimationFrame(go);
+}
+
+function switchTab(viewName, restore = false) {
+  const prev = document.body.dataset.view;
+  if (prev && prev !== 'reader') ViewScroll[prev] = window.scrollY;
+
+  document.body.setAttribute('data-view', viewName);
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  if (TAB_FOR_VIEW[viewName]) $(TAB_FOR_VIEW[viewName]).classList.add('active');
+
+  if (viewName === 'home') loadHome();
+  else if (viewName === 'mangabaka') loadMangaBakaPage();
+  else if (viewName === 'library') renderLibrary();
+  else if (viewName === 'account') Account.updateUI();
+
+  if (viewName !== 'reader') {
+    if (restore && ViewScroll[viewName]) restoreScrollSoon(ViewScroll[viewName]);
+    else window.scrollTo(0, 0);
+  }
+}
+
+/* ---------- Poster cards & rails ---------- */
+function cardTag(item, source) {
+  if (source === 'mangabaka') {
+    return [cap(item.type), item.year].filter(Boolean).join(' · ') || 'MangaBaka';
+  }
+  return srcLabel(source);
+}
+
+function createPosterCard(item, source, rank = 0) {
+  source = source || item.source;
+  const card = el('div', 'poster' + (rank && rank <= 3 ? ' top' + rank : ''));
+
+  const img = el('img');
+  img.loading = 'lazy';
+  img.alt = '';
+  img.referrerPolicy = 'no-referrer';
+  if (item.cover) img.src = item.cover;
+  card.appendChild(img);
+
+  if (rank) card.appendChild(el('span', 'rank' + (rank <= 3 ? ' r' + rank : ''), '#' + rank));
+
+  const fav = el('button', 'fav-btn' + (Storage.getFavs()[item.id] ? ' active' : ''), '★');
+  fav.title = 'Save to library';
+  fav.onclick = (e) => {
+    e.stopPropagation();
+    if (Storage.getFavs()[item.id]) {
+      Storage.removeFav(item.id);
+      fav.classList.remove('active');
+    } else {
+      Storage.setFav({ id: item.id, title: item.title, cover: item.cover || '', source });
+      fav.classList.add('active');
+    }
+    if (document.body.dataset.view === 'library') renderLibrary();
+    renderHomeFavs();
+  };
+  card.appendChild(fav);
+
+  card.appendChild(el('div', 'shade'));
+  card.appendChild(el('div', 'name', item.title || 'Unknown'));
+  card.appendChild(el('span', 'src-tag', cardTag(item, source)));
+
+  card.onclick = () => openSeries(item.id, item.title, item.cover || '', source);
+  return card;
+}
+
+function renderRails(container, sections, defaultSource) {
+  container.innerHTML = '';
+  sections.forEach(sec => {
+    const div = el('div', 'section');
+    const head = el('div', 'sec-head');
+    head.appendChild(el('h2', '', sec.title));
+    const rail = el('div', 'rail');
+    sec.items.forEach((item, i) => rail.appendChild(createPosterCard(item, sec.source || defaultSource, sec.ranked ? i + 1 : 0)));
+    div.append(head, rail);
+    container.appendChild(div);
+  });
+}
+
+/* ---------- Home View ---------- */
+async function loadHome() {
+  renderContinue();
+  renderHomeFavs();
+  try {
+    const res = await fetch('/api/home');
+    const sections = await res.json();
+
+    if (sections.length > 0 && sections[0].items.length > 0) {
+      buildCarousel(sections[0].items.slice(0, 5), sections[0].source);
+    }
+    renderRails($('home-sections'), sections);
+  } catch (err) {
+    console.error('Failed to load home sections:', err);
+  }
+}
+
+function renderContinue() {
+  const hist = Object.values(Storage.getHistory()).sort((a, b) => b.updated - a.updated);
+  const sec = $('continue-sec');
+  const rail = $('continue-rail');
+  rail.innerHTML = '';
+  if (hist.length === 0) { sec.hidden = true; return; }
+
+  sec.hidden = false;
+  hist.forEach(h => rail.appendChild(historyCard(h, false)));
+}
+
+function timeAgo(ms) {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return 'just now';
+  const units = [['y', 31536000], ['mo', 2592000], ['w', 604800], ['d', 86400], ['h', 3600], ['m', 60]];
+  const [u, n] = units.find(([, n]) => s >= n);
+  return Math.floor(s / n) + u + ' ago';
+}
+
+// Poster for a reading-history entry (Continue Reading rail and Library > History)
+function historyCard(h, showWhen) {
+  const card = el('div', 'poster');
+  const img = el('img');
+  img.loading = 'lazy';
+  img.alt = '';
+  img.referrerPolicy = 'no-referrer';
+  if (h.cover) img.src = h.cover;
+  const name = el('div', 'name');
+  name.append(document.createTextNode(h.seriesTitle || ''), document.createElement('br'));
+  const small = el('small', '', h.chTitle || '');
+  small.style.color = 'var(--accent)';
+  name.appendChild(small);
+  const remove = el('button', 'fav-btn remove-btn', '✕');
+  remove.type = 'button';
+  remove.title = 'Remove from reading history';
+  remove.setAttribute('aria-label', 'Remove ' + (h.seriesTitle || 'series') + ' from reading history');
+  remove.onclick = (e) => {
+    e.stopPropagation();
+    Storage.removeHistory(h.seriesId);
+    renderContinue();
+    if (document.body.dataset.view === 'library') renderLibrary();
+  };
+  card.append(img, el('div', 'shade'), name, el('span', 'src-tag', srcLabel(h.source)), remove);
+  if (showWhen && h.updated) card.appendChild(el('span', 'when', timeAgo(h.updated)));
+  card.onclick = () => openSeries(h.seriesId, h.seriesTitle, h.cover, h.source);
+  return card;
+}
+
+function renderHomeFavs() {
+  const favs = Object.values(Storage.getFavs());
+  const sec = $('home-favs-sec');
+  const rail = $('home-favs-rail');
+  rail.innerHTML = '';
+  sec.hidden = favs.length === 0;
+  favs.slice(0, 20).forEach(item => rail.appendChild(createPosterCard(item, item.source)));
+}
+
+let libTab = (() => { try { return localStorage.getItem('av_lib_tab') || 'saved'; } catch { return 'saved'; } })();
+
+function setLibTab(tab) {
+  libTab = tab;
+  try { localStorage.setItem('av_lib_tab', tab); } catch {}
+  renderLibrary();
+}
+
+// Library: "Saved" is everything starred, "History" is every series you've opened a chapter of
+function renderLibrary() {
+  const favs = Object.values(Storage.getFavs()).sort((a, b) => (b.added || 0) - (a.added || 0));
+  const hist = Object.values(Storage.getHistory()).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const filter = ($('lib-search')?.value || '').trim().toLowerCase();
+  const grid = $('library-grid');
+  grid.innerHTML = '';
+
+  $('lib-n-saved').textContent = favs.length;
+  $('lib-n-history').textContent = hist.length;
+  document.querySelectorAll('.lib-tabs button').forEach(b => {
+    const on = b.dataset.tab === libTab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on);
+  });
+  $('lib-clear').hidden = libTab !== 'history' || !hist.length;
+
+  const empty = (text) => grid.appendChild(el('p', 'lib-empty', text));
+  const match = (t) => (t || '').toLowerCase().includes(filter);
+
+  if (libTab === 'history') {
+    if (!hist.length) return empty('Nothing here yet. Series you read will show up here.');
+    const list = hist.filter(h => match(h.seriesTitle));
+    if (!list.length) return empty('Nothing in your history matches "' + filter + '".');
+    list.forEach(h => grid.appendChild(historyCard(h, true)));
+    return;
+  }
+
+  if (!favs.length) return empty('Nothing saved yet. Tap the ★ on any series to save it here.');
+  const list = favs.filter(item => match(item.title));
+  if (!list.length) return empty('Nothing saved matches "' + filter + '".');
+  list.forEach(item => grid.appendChild(createPosterCard(item, item.source)));
+}
+
+function clearReadingHistory() {
+  if (confirm('Are you sure you want to clear your reading history?')) {
+    Storage.clearHistory();
+    renderContinue();
+    renderLibrary();
+  }
+}
+
+/* ---------- Search (reading sources) ---------- */
+function handleSearch(e) {
+  e.preventDefault();
+  runSearch($('src').value, $('q').value);
+}
+
+async function runSearch(src, q) {
+  switchTab('results');
+  $('results-title').textContent = `Results for "${q}" on ${srcLabel(src)}`;
+  const grid = $('results-grid');
+  grid.innerHTML = '<p class="muted">Searching comics...</p>';
+
+  try {
+    const res = await fetch(`/api/search?source=${src}&title=${enc(q)}`);
+    const data = await res.json();
+    grid.innerHTML = '';
+
+    if (!Array.isArray(data)) {
+      grid.innerHTML = '<p class="err">This source failed to respond. Try another source.</p>';
+      return;
+    }
+
+    if (!data.length) grid.innerHTML = '<p class="muted">No series found.</p>';
+    data.forEach(item => grid.appendChild(createPosterCard(item, src)));
+  } catch (err) {
+    grid.innerHTML = '<p class="err">Failed to search series.</p>';
+  }
+}
+
+/* ---------- Source labels ---------- */
+const SRC_LABELS = {
+  mangadex: 'MangaDex',
+  asurascans: 'Asura Scans',
+  webtoons: 'Webtoons',
+  weebcentral: 'WeebCentral',
+  mgeko: 'Mgeko',
+  mangabaka: 'MangaBaka',
+};
+const READ_SOURCES = ['mangadex', 'asurascans', 'webtoons', 'weebcentral', 'mgeko'];
+const srcLabel = (s) => SRC_LABELS[s] || s || '';
+
+/* ---------- Description helper (clamp with Read more) ---------- */
+function setClamp(d, b, text) {
+  d.textContent = text || 'No description available.';
+  d.classList.add('clamp');
+  b.textContent = 'Read more';
+  const truncated = d.scrollHeight > d.clientHeight + 1;
+  if (!truncated) d.classList.remove('clamp');
+  b.style.display = truncated ? 'inline-block' : 'none';
+  b.onclick = () => {
+    const clamped = d.classList.toggle('clamp');
+    b.textContent = clamped ? 'Read more' : 'Show less';
+  };
+}
+
+/* ---------- Series (reading) page ---------- */
+let seriesBack = 'home';
+const NO_BACK = ['series', 'reader'];
+
+function seriesBackClick() { switchTab(seriesBack || 'home', true); }
+
+async function openSeries(id, title, cover, source, group = null) {
+  // MangaBaka only holds metadata, so it opens the detail page instead of a chapter list
+  if (source === 'mangabaka') return openMangaBaka(id, title, cover);
+
+  const from = document.body.dataset.view;
+  if (!NO_BACK.includes(from)) seriesBack = from;
+
+  currentSeries = { id, title, cover, source };
+  switchTab('series');
+
+  $('s-title').innerText = title || 'Loading...';
+  $('s-cover').src = cover || '';
+  setClamp($('s-desc'), $('desc-toggle'), 'Loading metadata...');
+  currentChapters = [];
+  $('ch-list').innerHTML = '<p class="muted">Loading chapters...</p>';
+
+  const favs = Storage.getFavs();
+  $('fav-toggle').innerText = favs[id] ? '★ Favorited' : '☆ Add to Library';
+
+  const hist = Storage.getHistory()[id];
+  const resumeBtn = $('resume-btn');
+  if (hist) {
+    resumeBtn.style.display = 'inline-block';
+    resumeBtn.innerText = `▶ Resume (${hist.chTitle})`;
+  } else {
+    resumeBtn.style.display = 'none';
+  }
+
+  // Show where else this title is available
+  const self = { source, id, title, cover };
+  if (group) {
+    renderSourceChips(group); // came from a chip: keep the same list, no re-search
+  } else {
+    renderSourceChips([self], true);
+    fetch(`/api/alt-sources?title=${enc(title || '')}&source=${source}&id=${enc(id)}`)
+      .then(r => r.json())
+      .then(list => {
+        if (currentSeries?.id !== id) return;
+        const others = (Array.isArray(list) ? list : []).filter(m => m.source !== source);
+        renderSourceChips([self, ...others]);
+      })
+      .catch(() => { if (currentSeries?.id === id) renderSourceChips([self]); });
+  }
+
+  // Info and chapters load independently, so the description shows as soon as it arrives
+  const base = `source=${source}&id=${enc(id)}`;
+  const list = $('ch-list');
+
+  fetch(`/api/info?${base}&title=${enc(title || '')}`)
+    .then(r => r.json())
+    .then(info => { if (currentSeries?.id === id) setClamp($('s-desc'), $('desc-toggle'), info.description); })
+    .catch(() => { if (currentSeries?.id === id) setClamp($('s-desc'), $('desc-toggle'), 'Failed to load details.'); });
+
+  fetch(`/api/chapters?${base}`)
+    .then(async r => ({ ok: r.ok, body: await r.json() }))
+    .then(({ ok, body }) => {
+      if (currentSeries?.id !== id) return;
+      if (!ok || !Array.isArray(body)) {
+        // Show the real reason instead of pretending the series has no chapters
+        currentChapters = [];
+        list.innerHTML = '';
+        list.appendChild(el('p', 'err', 'Could not load chapters from ' + srcLabel(source) + ': ' + (body?.details || body?.error || 'unknown error')));
+        return;
+      }
+      currentChapters = body;
+      if (currentChapters.length) renderChapters();
+      else list.innerHTML = '<p class="muted">No English chapters found on ' + srcLabel(source) + '. Try another source above.</p>';
+    })
+    .catch(() => {
+      if (currentSeries?.id === id) list.innerHTML = '<p class="err">Failed to load chapters.</p>';
+    });
+}
+
+function renderSourceChips(list, loading = false) {
+  // Fixed order (MangaDex, Asura, Webtoons...) no matter which one is open
+  const order = Object.keys(SRC_LABELS);
+  list = [...list].sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source));
+  const box = $('s-sources-list');
+  box.innerHTML = '';
+  list.forEach(m => {
+    const b = document.createElement('button');
+    const isCurrent = m.source === currentSeries?.source;
+    b.className = 'src-chip' + (isCurrent ? ' active' : '');
+    b.textContent = srcLabel(m.source);
+    if (isCurrent) b.setAttribute('aria-current', 'true');
+    else b.onclick = () => openSeries(m.id, m.title, m.cover || currentSeries.cover, m.source, list);
+    box.appendChild(b);
+  });
+  $('s-sources-hint').hidden = !loading;
+}
+
+function renderChapters() {
+  const list = $('ch-list');
+  const query = $('ch-search').value.toLowerCase();
+  list.innerHTML = '';
+
+  let chapters = [...currentChapters];
+  if (!chapterSortAsc) chapters.reverse();
+
+  chapters.forEach((ch) => {
+    if (query && !ch.title.toLowerCase().includes(query)) return;
+
+    const isRead = Storage.isRead(ch.id);
+    const div = el('div', 'ch' + (isRead ? ' read' : '') + (ch.external ? ' external' : ''));
+    div.appendChild(el('span', '', ch.title));
+    if (ch.external) {
+      div.appendChild(el('span', 'ext-tag', 'Read on ' + (ch.site || 'official site') + ' ↗'));
+      div.title = 'Only available on ' + (ch.site || 'the official site') + '. Opens in a new tab.';
+    } else if (isRead) {
+      div.appendChild(el('span', 'check', '✓ Read'));
+    }
+    div.onclick = () => openChapterAt(currentChapters.findIndex(c => c.id === ch.id));
+    list.appendChild(div);
+  });
+}
+
+function filterChapters() { renderChapters(); }
+
+function toggleChapterSort() {
+  chapterSortAsc = !chapterSortAsc;
+  $('sort-dir').innerText = chapterSortAsc ? 'Ascending' : 'Descending';
+  renderChapters();
+}
+
+function toggleFavorite() {
+  if (!currentSeries) return;
+  const favs = Storage.getFavs();
+  if (favs[currentSeries.id]) {
+    Storage.removeFav(currentSeries.id);
+    $('fav-toggle').innerText = '☆ Add to Library';
+  } else {
+    Storage.setFav(currentSeries);
+    $('fav-toggle').innerText = '★ Favorited';
+  }
+}
+
+function resumeLastChapter() {
+  const hist = Storage.getHistory()[currentSeries.id];
+  if (hist) {
+    const idx = currentChapters.findIndex(c => c.id === hist.chId);
+    openReader(hist.chId, hist.chTitle, currentSeries.id, currentSeries.title, currentSeries.cover, currentSeries.source, idx);
+  }
+}
+
+/* =========================================================
+   MANGABAKA EXPLORER
+========================================================= */
+const MB_TYPES_UI = [
+  ['comics', 'Manga, manhwa & manhua'], ['manga', 'Manga'], ['manhwa', 'Manhwa'], ['manhua', 'Manhua'],
+  ['novel', 'Novels'], ['oel', 'OEL'], ['any', 'Everything'],
+];
+const MB_STATUS_UI = [
+  ['', 'Any status'], ['releasing', 'Releasing'], ['completed', 'Completed'], ['hiatus', 'On hiatus'],
+  ['upcoming', 'Upcoming'], ['cancelled', 'Cancelled'],
+];
+const MB_SCORE_UI = [['', 'Any score'], ['60', '60+'], ['70', '70+'], ['75', '75+'], ['80', '80+'], ['85', '85+']];
+const MB_SORT_UI = [
+  ['', 'Best match / popular'], ['popularity_desc', 'Most popular'], ['trending_7d', 'Trending this week'],
+  ['trending_30d', 'Trending this month'], ['score_desc', 'Highest rated'], ['latest', 'Recently updated'],
+  ['published_start_date_desc', 'Newest releases'], ['published_start_date_asc', 'Oldest releases'],
+  ['name_asc', 'Title A–Z'], ['chapters_desc', 'Most chapters'], ['random', 'Random'],
+];
+
+const MB_DEFAULTS = () => ({ q: '', type: 'comics', status: '', score: '', sort: '', since: '', genre: [], tag: [], tagNot: [], tagMode: 'and' });
+const MB_LIMIT = 24;
+const MB = { ready: false, f: MB_DEFAULTS(), genres: [], page: 1, pages: 1, token: 0, homeLoaded: false, chart: null };
+
+function fillSelect(id, options, value) {
+  const s = $(id);
+  s.innerHTML = '';
+  options.forEach(([v, label]) => {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = label;
+    s.appendChild(o);
+  });
+  s.value = value;
+}
+
+function loadMangaBakaPage() {
+  if (MB.ready) return; // keep the user's filters and results when coming back
+  MB.ready = true;
+
+  fillSelect('mb-type', MB_TYPES_UI, MB.f.type);
+  fillSelect('mb-status', MB_STATUS_UI, MB.f.status);
+  fillSelect('mb-score', MB_SCORE_UI, MB.f.score);
+  fillSelect('mb-sort', MB_SORT_UI, MB.f.sort);
+
+  [['mb-type', 'type'], ['mb-status', 'status'], ['mb-score', 'score'], ['mb-sort', 'sort']].forEach(([id, key]) => {
+    $(id).onchange = () => { MB.f[key] = $(id).value; mbApply(); };
+  });
+
+  let t = null;
+  $('mb-q').addEventListener('input', () => {
+    clearTimeout(t);
+    t = setTimeout(() => { MB.f.q = $('mb-q').value.trim(); mbApply(); }, 450);
+  });
+
+  TagUI.init();
+  loadMbGenres();
+  mbApply();
+}
+
+function mbSubmit(e) {
+  e.preventDefault();
+  MB.f.q = $('mb-q').value.trim();
+  mbApply();
+}
+
+/* ----- Genres ----- */
+async function loadMbGenres() {
+  const box = $('mb-genres');
+  try {
+    const res = await fetch('/api/mangabaka/genres');
+    MB.genres = await res.json();
+  } catch {
+    MB.genres = [];
+  }
+
+  box.innerHTML = '';
+  if (!MB.genres.length) { box.innerHTML = '<span class="muted">Genres are unavailable right now.</span>'; return; }
+
+  MB.genres.forEach(g => {
+    const b = el('button', 'chip', g.label);
+    b.type = 'button';
+    b.dataset.value = g.value;
+    b.setAttribute('aria-pressed', 'false');
+    b.onclick = () => {
+      const i = MB.f.genre.indexOf(g.value);
+      if (i >= 0) MB.f.genre.splice(i, 1);
+      else MB.f.genre.push(g.value);
+      syncMbChips();
+      mbApply();
+    };
+    box.appendChild(b);
+  });
+  syncMbChips();
+}
+
+function mbToggleGenres() {
+  const collapsed = $('mb-genres').classList.toggle('collapsed');
+  $('mb-genre-toggle').textContent = collapsed ? 'Show all' : 'Show fewer';
+}
+
+/* ----- Tags: search every tag as you type, or browse the category tree ----- */
+const tagState = (id) => {
+  if (MB.f.tag.some(t => String(t.id) === String(id))) return 'inc';
+  if (MB.f.tagNot.some(t => String(t.id) === String(id))) return 'exc';
+  return '';
+};
+
+// mode: 'inc' | 'exc'. Picking the state a tag already has clears it.
+function mbSetTag(id, name, mode) {
+  const was = tagState(id);
+  MB.f.tag = MB.f.tag.filter(t => String(t.id) !== String(id));
+  MB.f.tagNot = MB.f.tagNot.filter(t => String(t.id) !== String(id));
+  if (was !== mode) (mode === 'exc' ? MB.f.tagNot : MB.f.tag).push({ id, name });
+  syncMbChips();
+  TagUI.refreshMarks();
+  mbApply();
+}
+function mbAddTag(id, name) { if (tagState(id) !== 'inc') mbSetTag(id, name, 'inc'); }
+
+const TagUI = {
+  cache: new Map(),
+  trail: [],        // breadcrumb of opened categories [{id, name}]
+  rows: [],         // tags currently listed
+  active: -1,
+  token: 0,
+  timer: null,
+
+  init() {
+    const input = $('mb-tag-input');
+    input.addEventListener('focus', () => this.open());
+    input.addEventListener('click', () => this.open());
+    input.addEventListener('input', () => {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.load(), 200);
+    });
+    input.addEventListener('keydown', (e) => this.key(e));
+    document.addEventListener('mousedown', (e) => {
+      if (!e.target.closest('.tag-box')) this.close();
+    });
+  },
+
+  open() {
+    if (!$('mb-tag-panel').hidden) return;
+    $('mb-tag-panel').hidden = false;
+    $('mb-tag-input').setAttribute('aria-expanded', 'true');
+    this.load();
+  },
+
+  close() {
+    $('mb-tag-panel').hidden = true;
+    $('mb-tag-input').setAttribute('aria-expanded', 'false');
+  },
+
+  async fetchList(key, url) {
+    if (this.cache.has(key)) return this.cache.get(key);
+    const res = await fetch(url);
+    const list = await res.json();
+    if (!res.ok || !Array.isArray(list)) throw new Error(list?.details || list?.error || 'HTTP ' + res.status);
+    this.cache.set(key, list);
+    return list;
+  },
+
+  async load() {
+    const q = $('mb-tag-input').value.trim();
+    const parent = this.trail[this.trail.length - 1];
+    const token = ++this.token;
+    this.renderHead(q);
+
+    const listBox = $('mb-tag-list');
+    if (!this.rows.length || q) listBox.innerHTML = '<div class="tag-empty">Loading tags...</div>';
+
+    try {
+      let list;
+      if (q) list = await this.fetchList('q:' + q.toLowerCase(), '/api/mangabaka/tags?q=' + enc(q));
+      else if (parent) list = await this.fetchList('p:' + parent.id, '/api/mangabaka/tags?parent=' + parent.id);
+      else list = await this.fetchList('root', '/api/mangabaka/tags');
+      if (token !== this.token) return;
+      this.rows = list;
+      this.active = list.length ? 0 : -1;
+      this.renderList(q);
+    } catch (err) {
+      if (token !== this.token) return;
+      this.rows = [];
+      listBox.innerHTML = '';
+      listBox.appendChild(el('div', 'tag-empty err', 'Could not load tags: ' + err.message));
+    }
+  },
+
+  renderHead(q) {
+    const head = $('mb-tag-head');
+    head.innerHTML = '';
+    if (q) {
+      head.appendChild(el('span', '', 'Tags matching "' + q + '"'));
+      return;
+    }
+    const crumb = (label, depth) => {
+      const b = el('button', '', label);
+      b.type = 'button';
+      b.onclick = () => { this.trail = this.trail.slice(0, depth); this.load(); $('mb-tag-input').focus(); };
+      return b;
+    };
+    head.appendChild(this.trail.length ? crumb('All categories', 0) : el('span', '', 'All categories'));
+    this.trail.forEach((t, i) => {
+      head.appendChild(el('span', '', '›'));
+      head.appendChild(i === this.trail.length - 1 ? el('span', '', t.name) : crumb(t.name, i + 1));
+    });
+  },
+
+  // Name with the typed words highlighted (built from text nodes, never HTML)
+  nameNode(name, q) {
+    const span = el('span', 'tag-name');
+    const words = q.toLowerCase().split(/\s+/).filter(w => w.length > 1);
+    if (!words.length) { span.textContent = name; return span; }
+    const lower = name.toLowerCase();
+    const marks = new Array(name.length).fill(false);
+    words.forEach(w => {
+      let i = lower.indexOf(w);
+      while (i >= 0) { for (let k = i; k < i + w.length; k++) marks[k] = true; i = lower.indexOf(w, i + w.length); }
+    });
+    let i = 0;
+    while (i < name.length) {
+      let j = i;
+      while (j < name.length && marks[j] === marks[i]) j++;
+      const part = name.slice(i, j);
+      span.appendChild(marks[i] ? el('mark', '', part) : document.createTextNode(part));
+      i = j;
+    }
+    return span;
+  },
+
+  renderList(q) {
+    const box = $('mb-tag-list');
+    box.innerHTML = '';
+
+    if (!this.rows.length) {
+      box.appendChild(el('div', 'tag-empty', q ? 'No tags match "' + q + '".' : 'No tags here.'));
+      return;
+    }
+
+    this.rows.forEach((t, i) => {
+      const row = el('div', 'tag-row' + (i === this.active ? ' active' : ''));
+      row.setAttribute('role', 'option');
+      row.dataset.i = i;
+
+      const main = el('button', 'tag-main');
+      main.type = 'button';
+      main.title = 'Include ' + t.name;
+      main.appendChild(this.nameNode(t.name, q));
+      const sub = [t.path && t.path !== t.name ? t.path.replace(/\s*>\s*/g, ' › ') : '', t.genre ? 'Genre' : ''].filter(Boolean).join(' · ');
+      if (sub) main.appendChild(el('span', 'tag-path', sub));
+      main.onclick = () => mbSetTag(t.id, t.name, 'inc');
+
+      const count = el('span', 'tag-count', t.count ? t.count.toLocaleString() : '');
+
+      const inc = el('button', 'tag-act inc', '+');
+      inc.type = 'button';
+      inc.title = 'Include';
+      inc.setAttribute('aria-label', 'Include ' + t.name);
+      inc.onclick = () => mbSetTag(t.id, t.name, 'inc');
+
+      const exc = el('button', 'tag-act exc', '⊘');
+      exc.type = 'button';
+      exc.title = 'Exclude';
+      exc.setAttribute('aria-label', 'Exclude ' + t.name);
+      exc.onclick = () => mbSetTag(t.id, t.name, 'exc');
+
+      row.append(main, count, inc, exc);
+
+      if (t.hasChildren) {
+        const open = el('button', 'tag-act open', '›');
+        open.type = 'button';
+        open.title = 'Show tags inside ' + t.name;
+        open.setAttribute('aria-label', 'Open ' + t.name);
+        open.onclick = () => this.drill(t);
+        row.appendChild(open);
+      }
+
+      row.onmouseenter = () => this.setActive(i, false);
+      box.appendChild(row);
+    });
+    this.refreshMarks();
+    box.scrollTop = 0;
+  },
+
+  refreshMarks() {
+    document.querySelectorAll('#mb-tag-list .tag-row').forEach(row => {
+      const t = this.rows[row.dataset.i];
+      if (!t) return;
+      const st = tagState(t.id);
+      row.querySelector('.inc').classList.toggle('on', st === 'inc');
+      row.querySelector('.exc').classList.toggle('on', st === 'exc');
+    });
+  },
+
+  setActive(i, scroll = true) {
+    if (!this.rows.length) return;
+    this.active = (i + this.rows.length) % this.rows.length;
+    document.querySelectorAll('#mb-tag-list .tag-row').forEach(r => r.classList.toggle('active', Number(r.dataset.i) === this.active));
+    if (scroll) document.querySelector('#mb-tag-list .tag-row.active')?.scrollIntoView({ block: 'nearest' });
+  },
+
+  drill(t) {
+    $('mb-tag-input').value = '';
+    this.trail.push({ id: t.id, name: t.name });
+    this.load();
+    $('mb-tag-input').focus();
+  },
+
+  key(e) {
+    if ($('mb-tag-panel').hidden && e.key !== 'Escape') this.open();
+    const t = this.rows[this.active];
+    const input = $('mb-tag-input');
+
+    if (e.key === 'ArrowDown') { e.preventDefault(); this.setActive(this.active + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); this.setActive(this.active - 1); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (t) mbSetTag(t.id, t.name, e.shiftKey ? 'exc' : 'inc');
+    } else if (e.key === 'ArrowRight' && t?.hasChildren && !input.value) { e.preventDefault(); this.drill(t); }
+    else if ((e.key === 'ArrowLeft' || e.key === 'Backspace') && !input.value && this.trail.length) {
+      e.preventDefault();
+      this.trail.pop();
+      this.load();
+    } else if (e.key === 'Escape') { this.close(); input.blur(); }
+  },
+};
+
+function mbToggleTagMode() {
+  MB.f.tagMode = MB.f.tagMode === 'and' ? 'or' : 'and';
+  syncMbChips();
+  mbApply();
+}
+
+function syncMbChips() {
+  document.querySelectorAll('#mb-genres .chip').forEach(b => {
+    const on = MB.f.genre.includes(b.dataset.value);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+
+  const box = $('mb-tags');
+  box.innerHTML = '';
+  const chip = (t, mode) => {
+    const b = el('button', 'chip ' + (mode === 'inc' ? 'tag-inc' : 'tag-exc'), (mode === 'inc' ? '+ ' : '− ') + t.name + '  ✕');
+    b.type = 'button';
+    b.title = (mode === 'inc' ? 'Included' : 'Excluded') + ' - click to remove';
+    b.onclick = () => mbSetTag(t.id, t.name, mode);
+    box.appendChild(b);
+  };
+  MB.f.tag.forEach(t => chip(t, 'inc'));
+  MB.f.tagNot.forEach(t => chip(t, 'exc'));
+
+  const modeBtn = $('mb-tagmode');
+  modeBtn.hidden = MB.f.tag.length < 2;
+  modeBtn.textContent = MB.f.tagMode === 'and' ? 'Match: all tags' : 'Match: any tag';
+}
+
+function syncMbControls() {
+  $('mb-q').value = MB.f.q;
+  $('mb-type').value = MB.f.type;
+  $('mb-status').value = MB.f.status;
+  $('mb-score').value = MB.f.score;
+  $('mb-sort').value = MB.f.sort;
+  syncMbChips();
+  TagUI.refreshMarks();
+}
+
+function mbReset() {
+  MB.f = MB_DEFAULTS();
+  MB.chart = null;
+  syncMbControls();
+  mbApply();
+  window.scrollTo(0, 0);
+}
+
+// Called from the detail page: show everything that shares a genre or tag
+function mbBrowseByTag(id, name) {
+  MB.f = MB_DEFAULTS();
+  MB.f.tag = [{ id, name }];
+  MB.chart = null;
+  switchTab('mangabaka');
+  loadMangaBakaPage();
+  syncMbControls();
+  mbApply();
+}
+
+// "See all" on a home section: open it as a full chart with numbered pages
+function mbOpenChart(sec) {
+  MB.f = { ...MB_DEFAULTS(), ...sec.filter };
+  MB.chart = { title: sec.title, ranked: !!sec.ranked, sig: '' };
+  MB.chart.sig = mbSig();
+  syncMbControls();
+  mbApply();
+  window.scrollTo(0, 0);
+}
+
+/* ----- Results ----- */
+const mbIsFiltered = () => {
+  const f = MB.f;
+  return !!(MB.chart || f.q || f.genre.length || f.tag.length || f.tagNot.length || f.status || f.score || f.sort || f.since || f.type !== 'comics');
+};
+
+function mbQuery(page) {
+  const f = MB.f;
+  const p = new URLSearchParams();
+  if (f.q) p.set('q', f.q);
+  p.set('type', f.type);
+  if (f.status) p.set('status', f.status);
+  if (f.score) p.set('rating_lower', f.score);
+  if (f.sort) p.set('sort_by', f.sort);
+  if (f.since) p.set('published_start_date_lower', f.since);
+  f.genre.forEach(g => p.append('genre', g));
+  f.tag.forEach(t => p.append('tag', t.id));
+  f.tagNot.forEach(t => p.append('tag_not', t.id));
+  if (f.tag.length > 1) p.set('tag_mode', f.tagMode);
+  p.set('limit', String(MB_LIMIT));
+  p.set('page', String(page));
+  return p.toString();
+}
+
+// The filters without the page, to tell whether a chart was changed by the user
+const mbSig = () => mbQuery(1);
+
+function mbApply() {
+  const home = $('mb-home'), results = $('mb-results');
+
+  if (!mbIsFiltered()) {
+    ++MB.token;
+    results.hidden = true;
+    home.hidden = false;
+    if (!MB.homeLoaded) loadMbHome();
+    return;
+  }
+
+  home.hidden = true;
+  results.hidden = false;
+  mbGoPage(1, false);
+}
+
+async function mbGoPage(page, scroll = true) {
+  const token = ++MB.token;
+  const ranked = !!(MB.chart && MB.chart.ranked && MB.chart.sig === mbSig());
+
+  $('mb-res-title').textContent = MB.chart
+    ? MB.chart.title + (MB.chart.sig === mbSig() ? '' : ' (filtered)')
+    : MB.f.q ? 'Results for "' + MB.f.q + '"' : 'Filtered results';
+  $('mb-count').textContent = 'Loading...';
+  $('mb-grid').style.opacity = '.45';
+  if (scroll) $('mb-results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  try {
+    const res = await fetch('/api/mangabaka/browse?' + mbQuery(page), { headers: { Accept: 'application/json' } });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.details || data.error || 'HTTP ' + res.status);
+    if (token !== MB.token) return;
+
+    MB.page = data.page || page;
+    MB.pages = data.pages || 1;
+    renderMbResults(data, ranked);
+  } catch (err) {
+    if (token !== MB.token) return;
+    $('mb-grid').innerHTML = '';
+    $('mb-pager').innerHTML = '';
+    $('mb-count').textContent = '';
+    $('mb-count').appendChild(el('span', 'err', 'Could not load MangaBaka: ' + err.message));
+  } finally {
+    if (token === MB.token) $('mb-grid').style.opacity = '';
+  }
+}
+
+function renderMbResults(data, ranked) {
+  const grid = $('mb-grid');
+  grid.innerHTML = '';
+  const items = Array.isArray(data.items) ? data.items : [];
+  const offset = (MB.page - 1) * MB_LIMIT;
+
+  items.forEach((item, i) => grid.appendChild(createPosterCard(item, 'mangabaka', ranked ? offset + i + 1 : 0)));
+
+  if (!items.length) {
+    $('mb-count').textContent = 'No series match these filters. Try removing a genre or tag.';
+  } else {
+    const total = Number(data.total) || items.length;
+    $('mb-count').textContent = `${(offset + 1).toLocaleString()}–${(offset + items.length).toLocaleString()} of ${total.toLocaleString()} series · page ${MB.page} of ${MB.pages}`;
+  }
+  renderPager();
+}
+
+function renderPager() {
+  const nav = $('mb-pager');
+  nav.innerHTML = '';
+  const cur = MB.page, last = MB.pages;
+  if (last <= 1) return;
+
+  const btn = (label, page, opts = {}) => {
+    const b = el('button', opts.cur ? 'cur' : '', label);
+    b.type = 'button';
+    if (opts.aria) b.setAttribute('aria-label', opts.aria);
+    if (opts.cur) b.setAttribute('aria-current', 'page');
+    b.disabled = !!opts.disabled;
+    if (!opts.disabled && !opts.cur) b.onclick = () => mbGoPage(page);
+    nav.appendChild(b);
+  };
+
+  btn('‹ Prev', cur - 1, { disabled: cur <= 1, aria: 'Previous page' });
+
+  const shown = new Set([1, last]);
+  for (let p = cur - 2; p <= cur + 2; p++) if (p >= 1 && p <= last) shown.add(p);
+  let prev = 0;
+  [...shown].sort((a, b) => a - b).forEach(p => {
+    if (p - prev > 1) nav.appendChild(el('span', 'gap', '…'));
+    btn(String(p), p, { cur: p === cur });
+    prev = p;
+  });
+
+  btn('Next ›', cur + 1, { disabled: cur >= last, aria: 'Next page' });
+
+  if (last > 7) {
+    const jump = el('input');
+    jump.type = 'number';
+    jump.min = 1;
+    jump.max = last;
+    jump.placeholder = 'Go';
+    jump.title = 'Jump to page';
+    jump.onkeydown = (e) => {
+      if (e.key !== 'Enter') return;
+      const p = Math.min(Math.max(parseInt(jump.value, 10) || 1, 1), last);
+      mbGoPage(p);
+    };
+    nav.appendChild(jump);
+  }
+}
+
+/* ----- Home: Trending feature (posters + ranked list on the right), then rails ----- */
+async function loadMbHome() {
+  const box = $('mb-home');
+  box.innerHTML = '<p class="muted" style="margin-top:24px">Loading MangaBaka...</p>';
+  try {
+    const res = await fetch('/api/mangabaka/home');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.details || data.error || 'HTTP ' + res.status);
+    const sections = (Array.isArray(data) ? data : []).filter(s => Array.isArray(s.items) && s.items.length);
+    if (!sections.length) {
+      box.innerHTML = '<p class="muted" style="margin-top:24px">MangaBaka returned nothing. Try again in a moment.</p>';
+      return;
+    }
+    renderMbHome(box, sections);
+    MB.homeLoaded = true;
+  } catch (err) {
+    box.innerHTML = '';
+    const p = el('p', 'err', 'Could not load MangaBaka: ' + err.message);
+    p.style.marginTop = '24px';
+    box.appendChild(p);
+  }
+}
+
+function seeAllBtn(sec) {
+  const b = el('button', 'see-all', 'See all →');
+  b.type = 'button';
+  b.setAttribute('aria-label', 'See all ' + sec.title);
+  b.onclick = () => mbOpenChart(sec);
+  return b;
+}
+
+function sectionHead(sec, subtitle) {
+  const head = el('div', 'sec-head');
+  const ttl = el('div', 'ttl');
+  const h = el('h2', '', sec.title);
+  if (subtitle) h.appendChild(el('small', '', ' ' + subtitle));
+  ttl.appendChild(h);
+  if (sec.filter) ttl.appendChild(seeAllBtn(sec));
+  head.appendChild(ttl);
+  return head;
+}
+
+const TAB_KEYS = ['popular', 'month'];
+const TAB_LABELS = { popular: 'Popular', month: 'This Month' }; // shown as tabs in the chart panel instead of their own rails
+
+function renderMbHome(box, sections) {
+  box.innerHTML = '';
+  const byKey = Object.fromEntries(sections.map(s => [s.key, s]));
+  const feature = sections.find(s => s.feature);
+
+  if (feature) box.appendChild(renderFeature(feature, byKey));
+
+  sections
+    .filter(s => !s.feature && !(feature && TAB_KEYS.includes(s.key)))
+    .forEach(sec => {
+      const div = el('div', 'section');
+      div.appendChild(sectionHead(sec));
+      const rail = el('div', 'rail');
+      sec.items.forEach((item, i) => rail.appendChild(createPosterCard(item, 'mangabaka', sec.ranked ? i + 1 : 0)));
+      div.appendChild(rail);
+      box.appendChild(div);
+    });
+}
+
+function chartRow(item, rank) {
+  const row = el('div', 'chart-row');
+  row.tabIndex = 0;
+  row.setAttribute('role', 'button');
+
+  const rn = el('span', 'rn' + (rank <= 3 ? ' r' + rank : ''), String(rank));
+  const img = el('img');
+  img.loading = 'lazy';
+  img.alt = '';
+  img.referrerPolicy = 'no-referrer';
+  if (item.cover) img.src = item.cover;
+
+  const body = el('div', 'cb');
+  body.appendChild(el('div', 'ct', item.title));
+  const meta = [cap(item.type), item.year, typeof item.rating === 'number' ? '★ ' + (item.rating / 10).toFixed(1) : ''].filter(Boolean).join(' · ');
+  body.appendChild(el('div', 'cm', meta));
+
+  row.append(rn, img, body);
+  const open = () => openMangaBaka(item.id, item.title, item.cover);
+  row.onclick = open;
+  row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+  return row;
+}
+
+function renderFeature(sec, byKey) {
+  const GRID = 8; // posters on the left; the list on the right continues the ranking from here
+  const wrap = el('div', 'section');
+  wrap.appendChild(sectionHead(sec, 'this week'));
+
+  const body = el('div', 'feat-wrap');
+
+  const grid = el('div', 'feat-grid');
+  sec.items.slice(0, GRID).forEach((item, i) => grid.appendChild(createPosterCard(item, 'mangabaka', i + 1)));
+
+  const panel = el('div', 'chart-panel');
+  const tabs = el('div', 'chart-tabs');
+  tabs.setAttribute('role', 'tablist');
+  const list = el('div', 'chart-list');
+  const foot = el('div', 'chart-foot');
+
+  const tabDefs = [
+    { label: 'Trending', sec, start: GRID },
+    ...TAB_KEYS.filter(k => byKey[k]).map(k => ({ label: TAB_LABELS[k], sec: byKey[k], start: 0 })),
+  ].filter(t => t.sec.items.length > t.start);
+
+  const show = (idx) => {
+    const t = tabDefs[idx];
+    [...tabs.children].forEach((b, i) => { b.classList.toggle('on', i === idx); b.setAttribute('aria-selected', String(i === idx)); });
+    list.innerHTML = '';
+    list.scrollTop = 0;
+    t.sec.items.slice(t.start, t.start + 12).forEach((item, i) => list.appendChild(chartRow(item, t.start + i + 1)));
+    foot.innerHTML = '';
+    foot.appendChild(seeAllBtn(t.sec));
+  };
+
+  tabDefs.forEach((t, i) => {
+    const b = el('button', 'chart-tab', t.label);
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.onclick = () => show(i);
+    tabs.appendChild(b);
+  });
+
+  panel.append(tabs, list, foot);
+  body.appendChild(grid);
+  if (tabDefs.length) {
+    const side = el('div', 'chart-side');
+    side.appendChild(panel);
+    body.appendChild(side);
+    show(0);
+  }
+  wrap.appendChild(body);
+  return wrap;
+}
+
+
+/* ----- Detail page ----- */
+const MBD = { cur: null, token: 0, back: 'mangabaka' };
+
+function mbdBackClick() { switchTab(MBD.back || 'mangabaka', true); }
+
+async function openMangaBaka(id, title, cover) {
+  const from = document.body.dataset.view;
+  if (!['mbdetail', 'series', 'reader'].includes(from)) MBD.back = from;
+
+  const token = ++MBD.token;
+  MBD.cur = { id: String(id), title: title || '', cover: cover || '' };
+  switchTab('mbdetail');
+
+  $('mbd-title').textContent = title || 'Loading...';
+  $('mbd-cover').src = cover || '';
+  $('mbd-alt').textContent = '';
+  $('mbd-pills').innerHTML = '';
+  $('mbd-people').textContent = '';
+  $('mbd-open').style.display = 'none';
+  $('mbd-sources').innerHTML = '';
+  $('mbd-source-hint').textContent = '';
+  ['mbd-genres-sec', 'mbd-tags-sec', 'mbd-links-sec', 'mbd-similar-sec'].forEach(s => { $(s).hidden = true; });
+  setClamp($('mbd-desc'), $('mbd-desc-toggle'), 'Loading details...');
+  mbdSyncFav();
+
+  try {
+    const res = await fetch('/api/mangabaka/series/' + enc(id));
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.details || d.error || 'HTTP ' + res.status);
+    if (token !== MBD.token) return;
+
+    MBD.cur = { id: String(d.id), title: d.title, cover: d.cover || cover || '' };
+    renderMbDetail(d);
+    loadMbSources(d, token);
+  } catch (err) {
+    if (token !== MBD.token) return;
+    setClamp($('mbd-desc'), $('mbd-desc-toggle'), 'Could not load this series: ' + err.message);
+  }
+}
+
+function mbdSyncFav() {
+  const fav = MBD.cur && Storage.getFavs()[MBD.cur.id];
+  $('mbd-fav').textContent = fav ? '★ Favorited' : '☆ Add to Library';
+}
+
+function mbdToggleFav() {
+  if (!MBD.cur) return;
+  if (Storage.getFavs()[MBD.cur.id]) Storage.removeFav(MBD.cur.id);
+  else Storage.setFav({ id: MBD.cur.id, title: MBD.cur.title, cover: MBD.cur.cover, source: 'mangabaka' });
+  mbdSyncFav();
+}
+
+function renderMbDetail(d) {
+  $('mbd-title').textContent = d.title;
+  $('mbd-cover').src = d.coverLarge || d.cover || '';
+
+  // Other known titles (the main title is already the heading)
+  const others = (d.titles || []).filter(t => t.toLowerCase() !== d.title.toLowerCase()).slice(0, 4);
+  $('mbd-alt').textContent = others.length ? 'Also known as ' + others.join(' · ') : '';
+
+  const pills = $('mbd-pills');
+  pills.innerHTML = '';
+  if (typeof d.rating === 'number') pills.appendChild(el('span', 'pill score', '★ ' + (d.rating / 10).toFixed(1)));
+  [cap(d.type), cap(d.status), d.year, d.chapters ? d.chapters + ' chapters' : '', d.volumes ? d.volumes + ' volumes' : '',
+   d.isLicensed ? 'Licensed' : '', d.hasAnime ? 'Has anime' : ''].filter(Boolean).forEach(t => pills.appendChild(el('span', 'pill', t)));
+
+  const people = $('mbd-people');
+  people.innerHTML = '';
+  const line = (label, list) => {
+    if (!list || !list.length) return;
+    const row = el('div');
+    row.append(document.createTextNode(label + ': '), el('b', '', list.join(', ')));
+    people.appendChild(row);
+  };
+  line('Author', d.authors);
+  line('Artist', d.artists);
+  line('Publisher', d.publishers);
+
+  const open = $('mbd-open');
+  if (d.canonicalUrl && /^https:\/\//i.test(d.canonicalUrl)) { open.href = d.canonicalUrl; open.style.display = 'inline-block'; }
+
+  setClamp($('mbd-desc'), $('mbd-desc-toggle'), d.description);
+  mbdSyncFav();
+
+  const chipList = (boxId, secId, list) => {
+    const box = $(boxId);
+    box.innerHTML = '';
+    (list || []).forEach(t => {
+      const b = el('button', 'chip', t.name);
+      b.type = 'button';
+      b.title = 'Browse everything tagged "' + t.name + '"';
+      b.onclick = () => mbBrowseByTag(t.id, t.name);
+      box.appendChild(b);
+    });
+    $(secId).hidden = !(list && list.length);
+  };
+  chipList('mbd-genres', 'mbd-genres-sec', d.genres);
+  chipList('mbd-tags', 'mbd-tags-sec', d.tags);
+
+  const links = $('mbd-links');
+  links.innerHTML = '';
+  (d.links || []).forEach(l => {
+    const a = el('a', '', l.name || 'Link');
+    a.href = l.url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    links.appendChild(a);
+  });
+  $('mbd-links-sec').hidden = !(d.links && d.links.length);
+
+  const rail = $('mbd-similar');
+  rail.innerHTML = '';
+  (d.similar || []).forEach(item => rail.appendChild(createPosterCard(item, 'mangabaka')));
+  $('mbd-similar-sec').hidden = !(d.similar && d.similar.length);
+}
+
+// "Available on": every reading source is checked on its own, and each chip fills in as soon as its answer arrives
+function loadMbSources(d, token) {
+  const box = $('mbd-sources');
+  const hint = $('mbd-source-hint');
+  box.innerHTML = '';
+  hint.textContent = 'Checking reading sources...';
+
+  const self = { source: 'mangabaka', id: String(d.id), title: d.title, cover: d.cover };
+  const found = [self]; // shared with every chip so a source page can link to the others
+  const chips = {};
+  let left = READ_SOURCES.length;
+
+  const finish = () => {
+    if (--left > 0 || token !== MBD.token) return;
+    hint.textContent = found.length > 1
+      ? ''
+      : 'No reading source matched automatically. Tap a source with "?" to search it yourself.';
+    if (found.length > 1 && READ_SOURCES.some(n => chips[n].classList.contains('missing'))) {
+      hint.textContent = 'Sources with "?" were not matched automatically. Tap one to search it yourself.';
+    }
+  };
+
+  READ_SOURCES.forEach(name => {
+    const b = el('button', 'src-chip checking', srcLabel(name));
+    b.type = 'button';
+    b.disabled = true;
+    chips[name] = b;
+    box.appendChild(b);
+  });
+
+  READ_SOURCES.forEach(name => {
+    const markMissing = () => {
+      const b = chips[name];
+      b.classList.remove('checking');
+      b.classList.add('missing');
+      b.disabled = false;
+      b.textContent = srcLabel(name) + ' ?';
+      b.title = 'Search ' + srcLabel(name) + ' for "' + d.title + '"';
+      b.onclick = () => runSearch(name, d.title);
+    };
+
+    fetch(`/api/alt-source?name=${name}&title=${enc(d.title)}&source=mangabaka&id=${enc(d.id)}`)
+      .then(r => r.json())
+      .then(m => {
+        if (token !== MBD.token) return;
+        if (m && m.id) {
+          const b = chips[name];
+          b.classList.remove('checking');
+          b.classList.add('found');
+          b.disabled = false;
+          found.push(m);
+          b.onclick = () => openSeries(m.id, m.title, m.cover || d.cover || '', m.source, found);
+        } else {
+          markMissing();
+        }
+      })
+      .catch(() => { if (token === MBD.token) markMissing(); })
+      .finally(finish);
+  });
+}
+
+/* =========================================================
+   READER
+========================================================= */
+
+/* ---------- Reader settings (saved) ---------- */
+const RS = Object.assign(
+  { mode: 'scroll', dir: 'ltr', pfit: 'screen', sfit: 'strip', gap: '0px', width: 820, tap: true, cover: true, showCounter: true },
+  (() => { try { return JSON.parse(localStorage.getItem('av_reader') || '{}'); } catch { return {}; } })()
+);
+const saveRS = () => { try { localStorage.setItem('av_reader', JSON.stringify(RS)); } catch {} };
+
+const R = { pages: [], cur: 0, si: 0, spreads: [], dims: {}, chId: null, token: 0, shown: '' };
+let pendingStart = null; // 'last' = open the next chapter on its last page (going backwards)
+
+/* ---------- Saved position per chapter ---------- */
+const Pos = {
+  all() { try { return JSON.parse(localStorage.getItem('av_pos') || '{}'); } catch { return {}; } },
+  get(id) { return Pos.all()[id] || null; },
+  set(id, p, r) {
+    const a = Pos.all();
+    a[id] = { p, r: Math.round(r * 1000) / 1000, t: Date.now() };
+    const keys = Object.keys(a);
+    if (keys.length > 300) keys.sort((x, y) => a[x].t - a[y].t).slice(0, keys.length - 300).forEach(k => delete a[k]);
+    try { localStorage.setItem('av_pos', JSON.stringify(a)); } catch {}
+  },
+  del(id) {
+    const a = Pos.all(); delete a[id];
+    try { localStorage.setItem('av_pos', JSON.stringify(a)); } catch {}
+  },
+};
+
+let posTimer = null;
+function savePosSoon() { clearTimeout(posTimer); posTimer = setTimeout(flushPos, 400); }
+
+function flushPos() {
+  clearTimeout(posTimer); posTimer = null;
+  if (document.body.dataset.view !== 'reader' || !R.chId || !R.pages.length) return;
+  const n = R.pages.length;
+  const scroll = RS.mode === 'scroll';
+  const atEnd = scroll
+    ? window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 250
+    : (R.spreads[R.si] || []).includes(n - 1);
+  if (atEnd) { Pos.del(R.chId); return; } // finished: next time starts from the top
+
+  let r = 0;
+  if (scroll) {
+    const img = $('r-pages').children[R.cur];
+    if (img && img.offsetHeight) {
+      const top = img.getBoundingClientRect().top + window.scrollY;
+      r = Math.min((window.scrollY - top) / img.offsetHeight, 1);
+    }
+  }
+  Pos.set(R.chId, R.cur, r);
+}
+window.addEventListener('pagehide', flushPos);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushPos(); });
+
+/* ---------- Open a chapter ---------- */
+async function openReader(chId, chTitle, seriesId, seriesTitle, cover, source, chIdx = -1) {
+  flushPos();
+  Storage.saveProgress(seriesId, seriesTitle, chId, chTitle, cover, source);
+  currentChapterIndex = chIdx;
+
+  const token = ++R.token;
+  R.chId = chId; R.pages = []; R.spreads = []; R.dims = {}; R.cur = 0; R.si = 0;
+  const start = pendingStart; pendingStart = null;
+
+  switchTab('reader');
+  window.scrollTo(0, 0);
+  lastScrollY = 0;
+  setBarVisible(true);
+  populateBarChapterPicker();
+  syncReaderControls();
+
+  $('r-panel').hidden = true;
+  $('r-counter').hidden = true;
+  $('r-paged').hidden = true;
+  document.body.dataset.rmode = 'scroll';
+  const container = $('r-pages');
+  container.hidden = false;
+  container.innerHTML = '<p style="text-align:center; padding: 60px; color: var(--muted);">Loading images...</p>';
+
+  const prevOff = chIdx < 0 || readableIndex(chIdx, -1) < 0;
+  const nextOff = chIdx < 0 || readableIndex(chIdx, 1) < 0;
+  $('prev-ch-btn').disabled = $('bar-prev-btn').disabled = prevOff;
+  $('next-ch-btn').disabled = $('bar-next-btn').disabled = nextOff;
+
+  try {
+    const res = await fetch(`/api/pages?source=${source}&chapterId=${enc(chId)}`);
+    const pages = await res.json();
+    if (token !== R.token) return;
+    if (!Array.isArray(pages) || !pages.length) throw new Error('No pages');
+
+    R.pages = pages.map(p => p.proxiedUrl);
+    const saved = Pos.get(chId);
+    let p = 0, r = 0;
+    if (start === 'last') p = R.pages.length - 1;
+    else if (saved) { p = Math.min(saved.p, R.pages.length - 1); r = saved.r || 0; }
+    mountReader(p, r);
+  } catch (err) {
+    if (token !== R.token) return;
+    container.innerHTML = '<p style="text-align:center; padding: 60px; color: red;">Error loading chapter pages.</p>';
+  }
+}
+
+/* ---------- Build the page view for the current mode ---------- */
+function mountReader(p = 0, r = 0) {
+  const token = R.token;
+  const strip = $('r-pages'), paged = $('r-paged');
+  document.body.dataset.rmode = RS.mode;
+  R.cur = p;
+
+  if (RS.mode === 'scroll') {
+    paged.hidden = true;
+    strip.hidden = false;
+    strip.innerHTML = '';
+    // Pages up to the saved one load eagerly so the layout above it is final before we scroll
+    const imgs = R.pages.map((u, i) => {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.loading = i <= p ? 'eager' : 'lazy';
+      img.addEventListener('load', () => {
+        if (token === R.token && RS.mode === 'scroll') {
+          trackScrollPage();
+          $('p-bar').style.width = (Math.min(R.cur + 1, R.pages.length) / R.pages.length * 100) + '%';
+        }
+      });
+      img.src = u;
+      strip.appendChild(img);
+      return img;
+    });
+    updateCounter();
+    if (p > 0 || r) {
+      const waits = imgs.slice(0, p + 1).map(im => (im.complete ? null : new Promise(res => { im.onload = im.onerror = res; })));
+      Promise.race([Promise.all(waits), new Promise(res => setTimeout(res, 5000))]).then(() => {
+        if (token === R.token && RS.mode === 'scroll') scrollToPage(p, r);
+      });
+    } else window.scrollTo(0, 0);
+  } else {
+    strip.hidden = true;
+    strip.innerHTML = '';
+    paged.hidden = false;
+    paged.classList.toggle('fitw', RS.pfit === 'width');
+    window.scrollTo(0, 0);
+    buildSpreads();
+    showSpread(Math.max(0, spreadOf(p)));
+    setTimeout(() => { if (token === R.token && RS.mode !== 'scroll' && $('r-panel').hidden) setBarVisible(false); }, 2500);
+  }
+}
+
+function scrollToPage(p, r = 0) {
+  const img = $('r-pages').children[p];
+  if (!img) return;
+  const top = img.getBoundingClientRect().top + window.scrollY;
+  window.scrollTo(0, Math.max(0, top + img.offsetHeight * r));
+  lastScrollY = window.scrollY;
+  trackScrollPage();
+}
+
+/* ---------- Scroll mode: which page am I on ---------- */
+function trackScrollPage() {
+  const imgs = $('r-pages').children;
+  if (!R.pages.length || imgs.length !== R.pages.length) return;
+  const y = window.scrollY + window.innerHeight * 0.35;
+  let lo = 0, hi = imgs.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (imgs[mid].getBoundingClientRect().top + window.scrollY <= y) lo = mid; else hi = mid - 1;
+  }
+  R.cur = lo;
+  updateCounter();
+  $('p-bar').style.width = (Math.min(R.cur + 1, R.pages.length) / R.pages.length * 100) + '%';
+  savePosSoon();
+}
+
+/* ---------- Paged modes (single / double) ---------- */
+function buildSpreads() {
+  const n = R.pages.length, out = [];
+  if (RS.mode !== 'double') {
+    for (let i = 0; i < n; i++) out.push([i]);
+  } else {
+    const wide = (i) => { const d = R.dims[i]; return !!d && d.w > d.h; }; // spreads stay alone
+    let i = 0;
+    if (RS.cover && n > 1) { out.push([0]); i = 1; }
+    while (i < n) {
+      if (i === n - 1 || wide(i) || wide(i + 1)) { out.push([i]); i++; }
+      else { out.push([i, i + 1]); i += 2; }
+    }
+  }
+  R.spreads = out;
+}
+const spreadOf = (p) => R.spreads.findIndex(s => s.includes(p));
+
+function noteDim(p, img) {
+  if (R.dims[p] || !img.naturalWidth) return;
+  R.dims[p] = { w: img.naturalWidth, h: img.naturalHeight };
+  if (RS.mode === 'double' && img.naturalWidth > img.naturalHeight) {
+    const cur = R.cur;
+    buildSpreads();
+    const si = spreadOf(cur);
+    if (si >= 0 && R.spreads[si].join() !== R.shown) showSpread(si);
+    else { R.si = Math.max(0, si); updateCounter(); }
+  }
+}
+
+function showSpread(si) {
+  si = Math.max(0, Math.min(si, R.spreads.length - 1));
+  const sp = R.spreads[si];
+  if (!sp) return;
+  R.si = si; R.cur = sp[0]; R.shown = sp.join();
+
+  const tok = R.token, box = $('r-spread');
+  box.innerHTML = '';
+  box.className = 'spread' + (RS.dir === 'rtl' ? ' rtl' : '') + (sp.length > 1 ? ' two' : '');
+  sp.forEach(p => {
+    const img = new Image();
+    img.alt = '';
+    img.onload = () => { if (tok === R.token) noteDim(p, img); };
+    img.src = R.pages[p];
+    box.appendChild(img);
+  });
+  $('r-paged').scrollTop = 0;
+
+  [1, 2, -1].forEach(k => (R.spreads[si + k] || []).forEach(p => {
+    const im = new Image();
+    im.onload = () => { if (tok === R.token) noteDim(p, im); };
+    im.src = R.pages[p];
+  }));
+
+  updateCounter();
+  savePosSoon();
+}
+
+// dir: +1 = forward in reading order, -1 = back. Runs off either end into the next/previous chapter.
+function turn(dir) {
+  if (RS.mode === 'scroll' || !R.spreads.length) return;
+  const ni = R.si + dir;
+  if (ni >= R.spreads.length) { if (readableIndex(currentChapterIndex, 1) >= 0) navigateChapter(1); }
+  else if (ni < 0) { if (readableIndex(currentChapterIndex, -1) >= 0) { pendingStart = 'last'; navigateChapter(-1); } }
+  else showSpread(ni);
+}
+
+/* ---------- Counter / jump ---------- */
+function updateCounter() {
+  const n = R.pages.length, c = $('r-counter');
+  if (!n) { c.hidden = true; return; }
+  c.hidden = RS.showCounter === false;
+  let label = R.cur + 1, last = R.cur + 1;
+  if (RS.mode !== 'scroll') {
+    const sp = R.spreads[R.si] || [R.cur];
+    last = sp[sp.length - 1] + 1;
+    label = sp.length > 1 ? (sp[0] + 1) + '–' + last : sp[0] + 1;
+  }
+  $('p-bar').style.width = (last / n * 100) + '%';
+  c.textContent = label + ' / ' + n;
+}
+
+function goToPage(p) {
+  if (RS.mode === 'scroll') scrollToPage(p, 0);
+  else showSpread(spreadOf(p));
+}
+
+function jumpToPage() {
+  const n = R.pages.length;
+  if (!n) return;
+  const v = parseInt(prompt('Go to page (1–' + n + ')', R.cur + 1), 10);
+  if (v) goToPage(Math.min(Math.max(v, 1), n) - 1);
+}
+
+/* ---------- Settings ---------- */
+function setReaderMode(m) {
+  if (m === RS.mode) return;
+  const cur = R.cur || 0;
+  RS.mode = m; saveRS();
+  syncReaderControls();
+  if (R.pages.length) { setBarVisible(true); mountReader(cur, 0); }
+}
+function cycleReaderMode() { const m = ['scroll', 'single', 'double']; setReaderMode(m[(m.indexOf(RS.mode) + 1) % 3]); }
+function toggleReaderDir() {
+  RS.dir = RS.dir === 'rtl' ? 'ltr' : 'rtl'; saveRS();
+  syncReaderControls();
+  if (RS.mode !== 'scroll' && R.pages.length) showSpread(R.si);
+}
+function setPagedFit(v) { RS.pfit = v; saveRS(); $('r-paged').classList.toggle('fitw', v === 'width'); }
+function setTapZones(on) { RS.tap = on; saveRS(); }
+function setCounterVisible(on) {
+  RS.showCounter = on;
+  saveRS();
+  $('r-counter').hidden = !on || !R.pages.length;
+}
+function setCoverAlone(on) {
+  RS.cover = on; saveRS();
+  if (RS.mode === 'double' && R.pages.length) { const c = R.cur; buildSpreads(); showSpread(spreadOf(c)); }
+}
+function setReaderWidth(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return;
+  const px = Math.min(2400, Math.max(320, Math.round(parsed / 20) * 20));
+  RS.width = px; saveRS();
+  $('r-pages').style.removeProperty('max-width');
+  document.documentElement.style.setProperty('--w', px + 'px');
+  const slider = $('rs-width');
+  const number = $('rs-width-number');
+  const label = $('rs-width-value');
+  if (slider) slider.value = px;
+  if (number) number.value = px;
+  if (label) label.textContent = px + ' px';
+}
+function setReaderFit(m) { RS.sfit = m; saveRS(); $('r-pages').classList.toggle('fit-height', m === 'fit-height'); }
+function setReaderGap(g) { RS.gap = g; saveRS(); document.documentElement.style.setProperty('--page-gap', g); }
+function toggleReaderPanel() { const p = $('r-panel'); p.hidden = !p.hidden; }
+
+function syncReaderControls() {
+  document.querySelectorAll('.rs-mode').forEach(s => { s.value = RS.mode; });
+  document.querySelectorAll('.rs-dir').forEach(b => {
+    b.textContent = RS.dir === 'rtl' ? 'RTL ←' : 'LTR →';
+    b.disabled = RS.mode === 'scroll';
+  });
+  $('rs-mode').value = RS.mode;
+  $('rs-pfit').value = RS.pfit;
+  $('rs-sfit').value = RS.sfit;
+  $('rs-gap').value = RS.gap;
+  $('rs-tap').checked = RS.tap;
+  $('rs-cover').checked = RS.cover;
+  $('rs-counter').checked = RS.showCounter !== false;
+  $('rs-width').value = RS.width;
+  $('rs-width-number').value = RS.width;
+  $('rs-width-value').textContent = RS.width + ' px';
+  $('r-counter').hidden = !RS.showCounter || !R.pages.length;
+}
+
+function applyStoredReader() {
+  $('r-pages').style.removeProperty('max-width');
+  document.documentElement.style.setProperty('--w', RS.width + 'px');
+  $('r-pages').classList.toggle('fit-height', RS.sfit === 'fit-height');
+  document.documentElement.style.setProperty('--page-gap', RS.gap);
+  syncReaderControls();
+}
+
+function closeReader() {
+  flushPos();
+  $('r-panel').hidden = true;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (currentSeries) switchTab('series', true);
+  else switchTab('home', true);
+}
+
+/* ---------- Reader navigation helpers ---------- */
+function populateBarChapterPicker() {
+  const picker = $('bar-ch-picker');
+  picker.innerHTML = '';
+
+  currentChapters.forEach((ch, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx;
+    opt.innerText = ch.external ? ch.title + ' (' + (ch.site || 'official') + ' ↗)' : ch.title;
+    if (idx === currentChapterIndex) opt.selected = true;
+    picker.appendChild(opt);
+  });
+}
+
+// Official-only chapters open the publisher's site in a new tab; everything else opens in the reader
+function openChapterAt(idx) {
+  const ch = currentChapters[idx];
+  if (!ch) return;
+  if (ch.external) {
+    window.open(ch.external, '_blank', 'noopener');
+    return;
+  }
+  openReader(ch.id, ch.title, currentSeries.id, currentSeries.title, currentSeries.cover, currentSeries.source, idx);
+}
+
+function onSelectChapterPicker(e) {
+  const targetIdx = parseInt(e.target.value, 10);
+  if (isNaN(targetIdx)) return;
+  if (currentChapters[targetIdx]?.external) e.target.value = currentChapterIndex; // stay on the open chapter
+  openChapterAt(targetIdx);
+}
+
+// Previous / next readable chapter (official-only ones in between are skipped)
+function readableIndex(from, direction) {
+  for (let i = from + direction; i >= 0 && i < currentChapters.length; i += direction) {
+    if (!currentChapters[i].external) return i;
+  }
+  return -1;
+}
+
+function navigateChapter(direction) {
+  const targetIdx = readableIndex(currentChapterIndex, direction);
+  if (targetIdx >= 0) openChapterAt(targetIdx);
+}
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else if (document.exitFullscreen) document.exitFullscreen();
+}
+
+/* ---------- Keyboard Shortcuts ---------- */
+window.addEventListener('keydown', (e) => {
+  if (document.body.getAttribute('data-view') !== 'reader') return;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+
+  const k = e.key, paged = RS.mode !== 'scroll', rtl = RS.dir === 'rtl';
+
+  if (k === 'ArrowLeft' || k === 'ArrowRight') {
+    const right = k === 'ArrowRight';
+    if (paged && !e.shiftKey) turn(right !== rtl ? 1 : -1); // right = forward in LTR, left = forward in RTL
+    else navigateChapter(right ? 1 : -1);
+  }
+  else if (paged && (k === ' ' || k === 'PageDown')) { e.preventDefault(); turn(e.shiftKey ? -1 : 1); }
+  else if (paged && k === 'PageUp') { e.preventDefault(); turn(-1); }
+  else if (k === 'j' || k === 'J') { paged ? turn(1) : window.scrollBy({ top: 300, behavior: 'smooth' }); }
+  else if (k === 'k' || k === 'K') { paged ? turn(-1) : window.scrollBy({ top: -300, behavior: 'smooth' }); }
+  else if (k === 'f' || k === 'F') toggleFullscreen();
+  else if (k === 'm' || k === 'M') cycleReaderMode();
+  else if (k === 'd' || k === 'D') { if (paged) toggleReaderDir(); }
+  else if (k === 'g' || k === 'G') { e.preventDefault(); jumpToPage(); }
+  else if (k === 'Escape') { if (!$('r-panel').hidden) $('r-panel').hidden = true; else closeReader(); }
+});
+
+/* ---------- Auto-hide Reader Bar ---------- */
+const readerBar = document.querySelector('#reader-view .bar');
+let lastScrollY = 0;
+
+function setBarVisible(show) { readerBar.classList.toggle('hidden', !show); }
+
+window.addEventListener('scroll', () => {
+  if (document.body.getAttribute('data-view') !== 'reader') return;
+  const y = window.scrollY;
+  const delta = y - lastScrollY;
+
+  if (y < 80) setBarVisible(true);
+  else if (delta > 10 && !readerBar.contains(document.activeElement)) setBarVisible(false);
+  else if (delta < -10) setBarVisible(true);
+
+  lastScrollY = y;
+}, { passive: true });
+
+// Scroll mode: top/bottom quarter pages up/down, the middle toggles the menu
+$('r-pages').addEventListener('click', (e) => {
+  const y = e.clientY / window.innerHeight;
+  if (RS.tap && y < 0.25) window.scrollBy({ top: -window.innerHeight * 0.8, behavior: 'smooth' });
+  else if (RS.tap && y > 0.75) window.scrollBy({ top: window.innerHeight * 0.8, behavior: 'smooth' });
+  else setBarVisible(readerBar.classList.contains('hidden'));
+});
+
+// Paged modes: left/right 30% turn the page (swapped in RTL), the middle toggles the menu
+$('r-paged').addEventListener('click', (e) => {
+  const x = e.clientX / window.innerWidth;
+  if (!RS.tap || (x >= 0.3 && x <= 0.7)) { setBarVisible(readerBar.classList.contains('hidden')); return; }
+  const leftIsForward = RS.dir === 'rtl';
+  turn(x < 0.3 ? (leftIsForward ? 1 : -1) : (leftIsForward ? -1 : 1));
+});
+
+// Swipe to turn pages
+(() => {
+  let sx = null, sy = 0, st = 0;
+  const pg = $('r-paged');
+  pg.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+  }, { passive: true });
+  pg.addEventListener('touchend', (e) => {
+    if (sx === null || e.touches.length) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    sx = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - st < 800) {
+      turn((dx < 0) !== (RS.dir === 'rtl') ? 1 : -1);
+    }
+  }, { passive: true });
+})();
+
+// Click outside the settings panel closes it
+document.addEventListener('click', (e) => {
+  const p = $('r-panel');
+  if (!p.hidden && !e.target.closest('#r-panel, .r-gear')) p.hidden = true;
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (document.body.getAttribute('data-view') === 'reader' && e.clientY < 50) setBarVisible(true);
+});
+
+/* ---------- Scroll Progress Bar ---------- */
+window.addEventListener('scroll', () => {
+  if (document.body.getAttribute('data-view') !== 'reader' || RS.mode !== 'scroll') return;
+  trackScrollPage();
+});
+
+// Init App
+applyStoredReader();
+Storage.pruneDeadSources();
+Account.updateUI();
+loadHome();
+</script>
+</body>
+</html>
